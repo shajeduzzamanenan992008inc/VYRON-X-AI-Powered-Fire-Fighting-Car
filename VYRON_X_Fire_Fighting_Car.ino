@@ -122,9 +122,12 @@ bool frontFlameDetected() {
 }
 
 bool validPhoneNumberConfigured() {
-  // Prevent accidental calls to the example placeholder.
-  return PHONE_NUMBER[0] == '+' && PHONE_NUMBER[1] != '8' ? true :
-         (PHONE_NUMBER[0] == '+' && PHONE_NUMBER[2] != 'X');
+  // Reject the example placeholder until a real number is configured.
+  if (PHONE_NUMBER[0] != '+') return false;
+  for (size_t i = 0; PHONE_NUMBER[i] != '\\0'; ++i) {
+    if (PHONE_NUMBER[i] == 'X' || PHONE_NUMBER[i] == '*') return false;
+  }
+  return true;
 }
 
 void sendGasAlert() {
