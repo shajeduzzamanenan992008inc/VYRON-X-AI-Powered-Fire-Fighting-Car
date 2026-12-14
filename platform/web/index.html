@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VYRON-X AI — Command Center</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="logo">VX</span>
+    <div>
+      <h1>VYRON-X AI</h1>
+      <p class="sub">Fire fighting vehicle — command center</p>
+    </div>
+  </div>
+  <div class="chips">
+    <span id="linkChip" class="chip">link: unknown</span>
+    <span id="simChip" class="chip warn hidden">SIMULATION</span>
+    <span id="connChip" class="chip bad">offline</span>
+  </div>
+</header>
+
+<section class="authbar" id="authbar">
+  <label for="token">Access token</label>
+  <input id="token" type="password" autocomplete="off" placeholder="VYRON_DASHBOARD_TOKEN">
+  <button id="connectBtn" class="btn">Connect</button>
+  <span id="authMsg" class="muted"></span>
+</section>
+
+<main class="grid">
+  <section class="card tiles-card">
+    <h2>Vehicle state</h2>
+    <div class="tiles">
+      <div class="tile"><span>State</span><strong id="tState">—</strong></div>
+      <div class="tile"><span>Mode</span><strong id="tMode">—</strong></div>
+      <div class="tile"><span>Safety</span><strong id="tSafety">—</strong></div>
+      <div class="tile"><span>Motor</span><strong id="tMotor">—</strong></div>
+      <div class="tile"><span>Battery</span><strong id="tBattery">—</strong></div>
+      <div class="tile"><span>Pump</span><strong id="tPump">—</strong></div>
+      <div class="tile"><span>Nozzle</span><strong id="tServo">—</strong></div>
+      <div class="tile"><span>Distance</span><strong id="tDist">—</strong></div>
+      <div class="tile"><span>Controller</span><strong id="tTemp">—</strong></div>
+      <div class="tile"><span>Uptime</span><strong id="tUptime">—</strong></div>
+    </div>
+    <p class="muted small" id="firmwareLine">firmware: —</p>
+  </section>
+
+  <section class="card drive-card">
+    <h2>Manual drive</h2>
+    <p class="muted small">Release the stick or lose the page and motion stops. The firmware also expires every motion command.</p>
+    <div class="joystick" id="joy" role="application" aria-label="Drive joystick" tabindex="0">
+      <div class="joy-ring"></div>
+      <div class="joy-knob" id="knob"></div>
+    </div>
+    <div class="row">
+      <label for="speed">Speed</label>
+      <input id="speed" type="range" min="0" max="100" step="5" value="60">
+      <output id="speedOut">60%</output>
+    </div>
+    <div class="row buttons">
+      <button class="btn" data-cmd="motion.stop">STOP</button>
+      <button class="btn danger" id="estopBtn">EMERGENCY STOP</button>
+      <button class="btn ghost" id="resetBtn">RESET</button>
+    </div>
+    <div class="row">
+      <button class="btn" data-cmd="pump.on">Pump ON</button>
+      <button class="btn" data-cmd="pump.off">Pump OFF</button>
+      <button class="btn ghost" data-cmd="system.diagnostics">Self test</button>
+    </div>
+    <p class="muted small">Diagonal movement is not implemented: the firmware has four discrete motor commands, so the stick maps to one direction at a time.</p>
+  </section>
+
+  <section class="card log-card">
+    <h2>Commands</h2>
+    <div class="log" id="cmdLog"><p class="muted small">No commands yet.</p></div>
+  </section>
+
+  <section class="card events-card">
+    <h2>Events</h2>
+    <div class="log" id="eventLog"><p class="muted small">Waiting for data.</p></div>
+  </section>
+
+  <section class="card sim-card hidden" id="simCard">
+    <h2>Simulation inputs <span class="chip warn">not hardware</span></h2>
+    <p class="muted small">These controls change the simulated device only. They do not exist on the vehicle.</p>
+    <div class="row">
+      <label>Physical E-stop <input type="checkbox" id="simEstop"></label>
+    </div>
+    <div class="row">
+      <label>Fire class
+        <select id="simFireClass">
+          <option>UNKNOWN</option><option>A</option><option>B</option>
+          <option>C</option><option>D</option><option>K</option>
+        </select>
+      </label>
+    </div>
+    <div class="row">
+      <label>Tank low <input type="checkbox" id="simTankLow"></label>
+      <label>Battery <input type="number" id="simBattery" min="9" max="13" step="0.1" value="12.4"></label>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <p>Prototype. The web E-stop is not a substitute for a physical emergency stop. Read docs/SAFETY.md before power-up.</p>
+</footer>
+
+<script src="/app.js"></script>
+</body>
+</html>

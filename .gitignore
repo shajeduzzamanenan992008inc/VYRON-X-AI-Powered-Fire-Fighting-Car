@@ -1,0 +1,8 @@
+VYRON_X_Fire_Fighting_Car/tests/host/build/
+build/
+*.elf
+*.hex
+*.bin
+*.map
+__pycache__/
+*.pyc
