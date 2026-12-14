@@ -384,6 +384,91 @@ void testGsm() {
   CHECK(!gsm.requestCall(90001));
 }
 
+void testGsmIncoming() {
+  using namespace vyron;
+  FakeSerial serial;
+  GsmConfig config;
+  config.bootMs = 1000;
+  config.atTimeoutMs = 1000;
+  config.smsTimeoutMs = 5000;
+  config.maxRetries = 3;
+  config.smsCooldownMs = 60000;
+  config.callEnabled = true;
+  config.autoAnswer = false;
+  config.ringTimeoutMs = 5000;
+
+  GsmModule gsm;
+  gsm.begin(&serial, "+8801712345678", config);
+  // Boot to ready.
+  gsm.update(0);
+  gsm.update(1200);
+  serial.clear();
+  gsm.handleLine("OK", 1300);
+  gsm.update(1300);
+  serial.clear();
+  gsm.handleLine("OK", 1400);
+  gsm.update(1400);
+  serial.clear();
+  gsm.handleLine("+CSQ: 18,0", 1500);
+  gsm.handleLine("OK", 1500);
+  gsm.update(1500);
+  serial.clear();
+  gsm.handleLine("+CREG: 0,1", 1600);
+  gsm.handleLine("OK", 1600);
+  gsm.update(1600);
+  CHECK(gsm.ready());
+
+  // Incoming ring with caller id.
+  gsm.handleLine("+CLIP: \"+8801700000000\"", 2000);
+  gsm.update(2000);
+  CHECK(gsm.incomingCall());
+  CHECK(strcmp(gsm.incomingCaller(), "+8801700000000") == 0);
+  CHECK(gsm.state() == GsmState::Ringing);
+
+  // Answer the call.
+  CHECK(gsm.answerCall(2100));
+  CHECK(!gsm.incomingCall());
+  CHECK(gsm.callActive());
+  CHECK(gsm.state() == GsmState::InCall);
+
+  // DTMF detection.
+  gsm.handleLine("+DTMF: 5", 2200);
+  CHECK(gsm.lastDtmf() == '5');
+  gsm.clearDtmf();
+  CHECK(gsm.lastDtmf() == 0);
+
+  // Hangup.
+  gsm.hangUp(2300);
+  CHECK(!gsm.callActive());
+  CHECK(gsm.state() == GsmState::Ready);
+
+  // Ring timeout (missed call) without answer.
+  GsmModule gsm2;
+  gsm2.begin(&serial, "+8801712345678", config);
+  gsm2.update(0);
+  gsm2.update(1200);
+  serial.clear();
+  gsm2.handleLine("OK", 1300);
+  gsm2.update(1300);
+  serial.clear();
+  gsm2.handleLine("OK", 1400);
+  gsm2.update(1400);
+  serial.clear();
+  gsm2.handleLine("+CSQ: 18,0", 1500);
+  gsm2.handleLine("OK", 1500);
+  gsm2.update(1500);
+  serial.clear();
+  gsm2.handleLine("+CREG: 0,1", 1600);
+  gsm2.handleLine("OK", 1600);
+  gsm2.update(1600);
+  gsm2.handleLine("RING", 2000);
+  gsm2.update(2000);
+  CHECK(gsm2.incomingCall());
+  gsm2.update(8000);  // beyond ring timeout
+  CHECK(!gsm2.incomingCall());
+  CHECK(strcmp(gsm2.lastError(), "CALL_NO_ANSWER") == 0);
+}
+
 void testCapabilityRegistry() {
   using namespace vyron;
   // The host test build forces the Mega 2560 adapter.
@@ -513,6 +598,7 @@ int main() {
   testNavigator();
   testSafety();
   testGsm();
+  testGsmIncoming();
   testCapabilityRegistry();
   testFeatureCompileFlags();
   testPinMapValidation();

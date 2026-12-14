@@ -82,6 +82,25 @@
     <div class="log" id="eventLog"><p class="muted small">Waiting for data.</p></div>
   </section>
 
+  <section class="card voice-card" id="voiceCard">
+    <h2>AI voice & telephony <span class="chip warn">beta</span></h2>
+    <p class="muted small">Phone call control center. Backend telephony must be configured for real calls.</p>
+    <div class="tiles">
+      <div class="tile"><span>Call state</span><strong id="vCallState">IDLE</strong></div>
+      <div class="tile"><span>Direction</span><strong id="vDirection">—</strong></div>
+      <div class="tile"><span>Number</span><strong id="vNumber">—</strong></div>
+      <div class="tile"><span>Language</span><strong id="vLanguage">—</strong></div>
+      <div class="tile"><span>Auth</span><strong id="vAuth">—</strong></div>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <input id="callNumber" type="text" placeholder="+880..." style="flex:1 1 180px">
+      <button class="btn" id="callBtn">Call</button>
+      <button class="btn" id="answerBtn">Answer</button>
+      <button class="btn danger" id="hangupBtn">Hang up</button>
+    </div>
+    <p class="muted small" id="voiceMsg"></p>
+  </section>
+
   <section class="card sim-card hidden" id="simCard">
     <h2>Simulation inputs <span class="chip warn">not hardware</span></h2>
     <p class="muted small">These controls change the simulated device only. They do not exist on the vehicle.</p>

@@ -22,6 +22,7 @@ enum class GsmState : uint8_t {
   AwaitingResult,
   Dialing,
   InCall,
+  Ringing,
   Backoff
 };
 
@@ -37,6 +38,8 @@ struct GsmConfig {
   uint32_t reinitMs = 10000;
   uint32_t callCooldownMs = 60000;
   bool callEnabled = false;
+  bool autoAnswer = false;
+  uint32_t ringTimeoutMs = 30000;
 };
 
 /*
@@ -54,6 +57,14 @@ class GsmModule {
   bool queueAlert(const char* message, uint32_t nowMs);
   bool requestCall(uint32_t nowMs);
   void hangUp(uint32_t nowMs);
+
+  // Incoming call handling.
+  bool incomingCall() const { return incomingCall_; }
+  const char* incomingCaller() const { return callerId_; }
+  bool answerCall(uint32_t nowMs);
+  void rejectCall(uint32_t nowMs);
+  char lastDtmf() const { return lastDtmf_; }
+  void clearDtmf() { lastDtmf_ = 0; }
 
   // Test hook: feed one response line as if the modem sent it.
   void handleLine(const char* line, uint32_t nowMs);
@@ -105,6 +116,10 @@ class GsmModule {
   bool callQueued_ = false;
   bool callActive_ = false;
   bool hasAlert_ = false;
+  bool incomingCall_ = false;
+  uint32_t ringStartedAt_ = 0;
+  char callerId_[32] = {0};
+  char lastDtmf_ = 0;
 
   char line_[96] = {0};
   uint8_t lineLength_ = 0;

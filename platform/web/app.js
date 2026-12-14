@@ -217,6 +217,47 @@
     });
   }
 
+  function setupVoice() {
+    var callBtn = el("callBtn");
+    if (!callBtn) return;
+    callBtn.addEventListener("click", function () {
+      var number = el("callNumber").value.trim();
+      if (!number) { el("voiceMsg").textContent = "Enter a number first."; return; }
+      fetch("/api/call", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-VYRON-Token": token() },
+        body: JSON.stringify({ number: number, reason: "operator_request", severity: "warning" })
+      }).then(function (r) { return r.json(); })
+        .then(function (data) { el("voiceMsg").textContent = JSON.stringify(data); })
+        .catch(function (e) { el("voiceMsg").textContent = "error: " + e.message; });
+    });
+    el("answerBtn").addEventListener("click", function () {
+      fetch("/api/call/answer", { method: "POST", headers: { "X-VYRON-Token": token() }, body: "{}" })
+        .then(function (r) { return r.json(); })
+        .then(function (data) { el("voiceMsg").textContent = JSON.stringify(data); });
+    });
+    el("hangupBtn").addEventListener("click", function () {
+      fetch("/api/call/hangup", { method: "POST", headers: { "X-VYRON-Token": token() }, body: "{}" })
+        .then(function (r) { return r.json(); })
+        .then(function (data) { el("voiceMsg").textContent = JSON.stringify(data); });
+    });
+  }
+
+  function pollTelephony() {
+    if (!token()) return;
+    fetch("/api/telephony?token=" + encodeURIComponent(token()))
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (data) {
+        if (!data) return;
+        el("vCallState").textContent = data.state || "IDLE";
+        el("vDirection").textContent = data.direction || "—";
+        el("vNumber").textContent = data.number || "—";
+        el("vLanguage").textContent = data.language || "—";
+        el("vAuth").textContent = data.auth_verified ? "yes" : "no";
+      })
+      .catch(function () { /* retry */ });
+  }
+
   function setupSim() {
     function apply(field, value) {
       return fetch("/api/sim", {
@@ -259,7 +300,9 @@
     setupButtons();
     setupJoystick();
     setupSim();
+    setupVoice();
     setInterval(pollEvents, 1500);
+    setInterval(pollTelephony, 2000);
     el("speedOut").textContent = el("speed").value + "%";
   }
 

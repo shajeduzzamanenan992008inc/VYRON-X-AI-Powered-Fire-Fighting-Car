@@ -50,12 +50,13 @@ def load_token(env=None) -> str:
 class DashboardServer(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, address, hub: Hub, token: str, web_dir: Path):
-        super().__init__(address, _make_handler(hub, token, web_dir))
+    def __init__(self, address, hub: Hub, token: str, web_dir: Path, telephony=None):
+        super().__init__(address, _make_handler(hub, token, web_dir, telephony))
         self.hub = hub
+        self.telephony = telephony
 
 
-def _make_handler(hub: Hub, token: str, web_dir: Path):
+def _make_handler(hub: Hub, token: str, web_dir: Path, telephony=None):
     token_bytes = token.encode()
 
     class Handler(BaseHTTPRequestHandler):
@@ -125,6 +126,16 @@ def _make_handler(hub: Hub, token: str, web_dir: Path):
                     self._stream_events(params)
                 return
 
+            if path == "/api/telephony":
+                if not self._authorised(params):
+                    self._json(401, {"error": "unauthorized"})
+                    return
+                if telephony is None:
+                    self._json(503, {"error": "telephony not configured"})
+                    return
+                self._json(200, telephony.status())
+                return
+
             self._json(404, {"error": "not found"})
 
         def do_POST(self):  # noqa: N802 - http.server API
@@ -162,6 +173,40 @@ def _make_handler(hub: Hub, token: str, web_dir: Path):
                 ack = hub.deadman_stop(str(payload.get("source") or "web"))
                 self._json(200, ack.to_dict() if ack else {"accepted": False,
                                                            "reason": "NO_HELD_MOTION"})
+                return
+
+            if path == "/api/call":
+                if telephony is None:
+                    self._json(503, {"error": "telephony not configured"})
+                    return
+                number = str(payload.get("number") or "")
+                reason = str(payload.get("reason") or "operator_request")
+                from .telephony import CallSeverity
+                sev_name = str(payload.get("severity") or "warning").lower()
+                severity = CallSeverity.CRITICAL if sev_name == "critical" else \
+                    (CallSeverity.INFO if sev_name == "info" else CallSeverity.WARNING)
+                call = telephony.request_outgoing(number, reason, severity,
+                                                 event_id=str(payload.get("event_id") or ""))
+                if call is None:
+                    self._json(200, {"accepted": False, "reason": "rejected", "detail": "call not placed"})
+                    return
+                self._json(200, {"accepted": True, "call_id": call.call_id, "number": call.number})
+                return
+
+            if path == "/api/call/answer":
+                if telephony is None:
+                    self._json(503, {"error": "telephony not configured"})
+                    return
+                ok = telephony.answer_incoming()
+                self._json(200, {"accepted": ok})
+                return
+
+            if path == "/api/call/hangup":
+                if telephony is None:
+                    self._json(503, {"error": "telephony not configured"})
+                    return
+                telephony.hangup()
+                self._json(200, {"accepted": True})
                 return
 
             self._json(404, {"error": "not found"})
@@ -229,14 +274,26 @@ def main(argv=None) -> int:
     hub = Hub(build_device(args))
     hub.device.connect()
 
+    from .telephony import TelephonyManager, TelephonyConfig
+    from .caller_auth import CallerAuthenticator
+    telephony = TelephonyManager(
+        config=TelephonyConfig(),
+        auth=CallerAuthenticator(),
+        telemetry_provider=lambda: hub.telemetry(),
+    )
+
     web_dir = Path(__file__).resolve().parent.parent / "web"
-    server = DashboardServer((args.host, args.port), hub, token, web_dir)
+    server = DashboardServer((args.host, args.port), hub, token, web_dir, telephony=telephony)
 
     stop = threading.Event()
 
     def poll() -> None:
         while not stop.wait(0.25):
             hub.tick()
+            try:
+                telephony.update()
+            except Exception:
+                pass
 
     threading.Thread(target=poll, name="hub-poll", daemon=True).start()
 

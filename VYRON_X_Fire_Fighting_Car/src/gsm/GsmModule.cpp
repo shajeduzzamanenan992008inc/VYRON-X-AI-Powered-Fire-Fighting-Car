@@ -22,6 +22,7 @@ const char* gsmStateName(GsmState state) {
     case GsmState::AwaitingResult: return "AWAITING_RESULT";
     case GsmState::Dialing: return "DIALING";
     case GsmState::InCall: return "IN_CALL";
+    case GsmState::Ringing: return "RINGING";
     case GsmState::Backoff: return "BACKOFF";
     default: return "OFF";
   }
@@ -43,6 +44,10 @@ void GsmModule::begin(Stream* io, const char* phone, const GsmConfig& config) {
   hasAlert_ = false;
   callQueued_ = false;
   callActive_ = false;
+  incomingCall_ = false;
+  ringStartedAt_ = 0;
+  callerId_[0] = '\0';
+  lastDtmf_ = 0;
   lineLength_ = 0;
   lastError_ = "";
   if (!phoneValid_) lastError_ = "PHONE_PLACEHOLDER";
@@ -156,13 +161,48 @@ void GsmModule::handleLine(const char* raw, uint32_t nowMs) {
   }
   if (strcmp(text, "NO CARRIER") == 0 || strcmp(text, "BUSY") == 0) {
     callActive_ = false;
+    incomingCall_ = false;
     callEnded_ = true;
     lastError_ = (text[0] == 'B') ? "CALL_BUSY" : "CALL_ENDED";
     return;
   }
-  if (strcmp(text, "RING") == 0 || strcmp(text, "NO ANSWER") == 0) {
+  if (strcmp(text, "NO ANSWER") == 0) {
     callEnded_ = true;
+    incomingCall_ = false;
     lastError_ = "CALL_NO_ANSWER";
+    return;
+  }
+  if (strcmp(text, "RING") == 0) {
+    incomingCall_ = true;
+    if (ringStartedAt_ == 0) ringStartedAt_ = nowMs;
+    lastError_ = "";
+    return;
+  }
+  if (strncmp(text, "+CLIP:", 6) == 0) {
+    const char* p = strchr(text, '"');
+    if (p != nullptr) {
+      ++p;
+      uint8_t i = 0;
+      while (p[i] != '"' && p[i] != '\0' && i < sizeof(callerId_) - 1) {
+        callerId_[i] = p[i];
+        ++i;
+      }
+      callerId_[i] = '\0';
+    }
+    incomingCall_ = true;
+    if (ringStartedAt_ == 0) ringStartedAt_ = nowMs;
+    return;
+  }
+  if (strncmp(text, "+DTMF:", 6) == 0) {
+    const char* p = text + 6;
+    while (*p == ' ') ++p;
+    if (*p != '\0') lastDtmf_ = *p;
+    return;
+  }
+  if (strcmp(text, "CONNECT") == 0 || strcmp(text, "VOICE CALL: BEGIN") == 0) {
+    callActive_ = true;
+    incomingCall_ = false;
+    callEnded_ = false;
     return;
   }
   (void)nowMs;
@@ -198,10 +238,40 @@ bool GsmModule::requestCall(uint32_t nowMs) {
 
 void GsmModule::hangUp(uint32_t nowMs) {
   if (io_ == nullptr) return;
-  if (!callActive_ && state_ != GsmState::InCall) return;
+  if (!callActive_ && state_ != GsmState::InCall && !incomingCall_) return;
   sendCommand("ATH", nowMs, config_.atTimeoutMs);
   callActive_ = false;
+  incomingCall_ = false;
+  ringStartedAt_ = 0;
   state_ = GsmState::Ready;
+}
+
+bool GsmModule::answerCall(uint32_t nowMs) {
+  if (!incomingCall_) return false;
+  if (io_ != nullptr) {
+    io_->print("ATA\r\n");
+    armCommand(nowMs, config_.atTimeoutMs);
+  }
+  incomingCall_ = false;
+  ringStartedAt_ = 0;
+  callActive_ = true;
+  ++callCount_;
+  callStartedAt_ = nowMs;
+  lastError_ = "";
+  enter(GsmState::InCall, nowMs);
+  return true;
+}
+
+void GsmModule::rejectCall(uint32_t nowMs) {
+  if (!incomingCall_) return;
+  if (io_ != nullptr) {
+    io_->print("ATH\r\n");
+    armCommand(nowMs, config_.atTimeoutMs);
+  }
+  incomingCall_ = false;
+  ringStartedAt_ = 0;
+  lastError_ = "CALL_REJECTED";
+  enter(GsmState::Ready, nowMs);
 }
 
 void GsmModule::startSms(uint32_t nowMs) {
@@ -323,6 +393,28 @@ void GsmModule::update(uint32_t nowMs) {
 
     case GsmState::Ready:
       ready_ = true;
+      if (incomingCall_) {
+        if (config_.autoAnswer) {
+          incomingCall_ = false;
+          ringStartedAt_ = 0;
+          sendCommand("ATA", nowMs, config_.atTimeoutMs);
+          callActive_ = true;
+          ++callCount_;
+          callStartedAt_ = nowMs;
+          lastError_ = "";
+          enter(GsmState::InCall, nowMs);
+          break;
+        }
+        if (ringStartedAt_ != 0 && nowMs - ringStartedAt_ >= config_.ringTimeoutMs) {
+          incomingCall_ = false;
+          ringStartedAt_ = 0;
+          lastError_ = "CALL_NO_ANSWER";
+          // fall through to normal ready handling
+        } else {
+          enter(GsmState::Ringing, nowMs);
+          break;
+        }
+      }
       if (networkLost_) {
         networkLost_ = false;
         ready_ = false;
@@ -388,6 +480,21 @@ void GsmModule::update(uint32_t nowMs) {
         callQueued_ = false;
         lastError_ = "CALL_TIMEOUT";
         enter(GsmState::Ready, nowMs);
+      }
+      break;
+
+    case GsmState::Ringing:
+      ready_ = true;
+      if (!incomingCall_) {
+        enter(GsmState::Ready, nowMs);
+        break;
+      }
+      if (ringStartedAt_ != 0 && nowMs - ringStartedAt_ >= config_.ringTimeoutMs) {
+        incomingCall_ = false;
+        ringStartedAt_ = 0;
+        lastError_ = "CALL_NO_ANSWER";
+        enter(GsmState::Ready, nowMs);
+        break;
       }
       break;
 
