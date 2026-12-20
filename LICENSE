@@ -1,0 +1,125 @@
+# VYRON-X PUBLIC ATTRIBUTION NON-COMMERCIAL LICENSE
+
+**Version:** 1.1  
+**Status:** Active upon commit to the default branch of the Official Repository  
+**Effective Date:** Date of commit of this License to the default branch  
+**Project:** VYRON-X — Universal Fire Fighting Vehicle Firmware  
+**Official Repository:** https://github.com/shajeduzzamanenan992008inc/VYRON-X-AI-Powered-Fire-Fighting-Car  
+**Licensor / Original Author:** Shajeduzzaman Enan  
+**Copyright:** Copyright (c) 2026 Shajeduzzaman Enan  
+**Identifier:** `LicenseRef-VYRON-X-PANC-1.1`
+
+This is an attribution-required, non-commercial, source-available software and documentation license. It is not an OSI-approved Open Source license. The Licensor grants only rights that the Licensor owns or is legally authorized to license.
+
+## 1. Covered Project and Materials
+
+This License applies exclusively to the **VYRON-X — Universal Fire Fighting Vehicle Firmware** project in the Official Repository above. "Covered Materials" means the first-party firmware source code, board adapters, hardware-abstraction and control code, safety and diagnostics code, Python command platform, web dashboard source, Telegram/WhatsApp integration source, tests, scripts, build and project configuration, CI workflows, repository automation, engineering and safety documentation, diagrams, and original assets contained in this repository when this License becomes effective, plus later first-party additions maintained in this same repository, but only to the extent the Licensor owns or is legally authorized to license them.
+
+The repository boundary determines project scope. This License does not apply to another repository or independent project; third-party libraries, frameworks, Arduino cores, board support packages, fonts, images, icons, models, datasets, or external services; or materials whose rights belong to someone else. Hardware components, development boards, sensors, pumps, motors, radio/modem modules, and other physical products are not licensed by this document. Repository presence alone does not prove ownership. Any item the Licensor does not own or cannot license remains under its actual owner's rights and terms.
+
+Covered Materials do not include real API keys, AI-provider keys, Telegram or WhatsApp tokens, dashboard tokens, caller PINs, Wi-Fi passwords, camera credentials, database URLs or secrets, Supabase service credentials, access tokens, signing keys, certificates, passwords, private keys, operational secrets, telemetry or archive data belonging to an operator, camera or audio recordings, personal information, or other User Data and Security Materials. Example configuration templates are covered only to the extent they contain first-party material; real values and secrets are excluded. This License does not transfer ownership of, or grant access to, any such information. No patent, hardware certification, trademark, endorsement, or affiliation right is granted. The wider OMEGA NEX-ORA ecosystem is not licensed as a whole.
+
+## 2. Definitions
+
+**Non-Commercial Purpose** means personal, educational, academic, research, charitable, or community activity not intended to generate revenue, commercial advantage, or business benefit for you or another party.
+
+**Commercial Use** means using, offering, distributing, hosting, integrating, manufacturing, deploying, or exploiting Covered Materials for revenue, payment, monetization, commercial advantage, or the operation or promotion of a commercial business.
+
+**Modified Version** means a copy or derivative of Covered Materials that has been changed, adapted, translated, refactored, or extended.
+
+**Contributor** means a person other than the Licensor who owns or is authorized to license an original contribution.
+
+**Written Permission** means prior, explicit written authorization from the Licensor identifying the recipient, materials, and permitted activity.
+
+## 3. Ownership
+
+The Licensor retains copyright and other intellectual-property rights the Licensor owns in Covered Materials. This License grants permissions; it does not transfer ownership. The Licensor does not claim ownership of third-party materials, User Data, independently authored Contributions, hardware manufacturers' intellectual property, or rights belonging to another person. This License grants no patent, trademark, hardware design, private-data, certification, or external-service rights.
+
+## 4. Non-Commercial Permissions
+
+Subject to all conditions in this License, you receive a worldwide, non-exclusive, royalty-free, non-transferable copyright permission to inspect, study, clone, download, copy, preserve, configure, build, compile, test, execute, run, modify, edit, refactor, translate, port, patch, improve, create derivative works, and maintain public or private forks of Covered Materials for a Non-Commercial Purpose.
+
+You may deploy, host, and self-host the software, including non-commercial prototype operation and non-commercial production operation; integrate it into non-commercial educational or research projects; and distribute or share original or modified source code and permitted builds for Non-Commercial Purposes. These permissions do not certify a device, validate a fire-suppression method, or establish that a vehicle is safe for field deployment.
+
+## 5. Attribution and Notices
+
+Every copy, fork, substantial derivative, and redistribution must retain or reproduce: (a) the original copyright notice; (b) Shajeduzzaman Enan as original author, where applicable; (c) the project name VYRON-X; (d) the Official Repository URL; (e) this complete License text and identifier; and (f) applicable third-party notices.
+
+Modified Versions must prominently state that changes were made and identify the modifier where known. You must not remove, falsify, obscure, or misrepresent ownership or authorship, claim to have created the original project, or falsely present a fork as the official upstream project. Forking and using a distinct fork name are permitted when attribution and modification notices are preserved. You may not rebrand Covered Materials in a way that removes or conceals the original VYRON-X identity or its attribution.
+
+## 6. Share-Alike
+
+When you distribute Covered Materials or a Modified Version for a Non-Commercial Purpose, you must provide them under this same Version 1.1 License, include its complete text, and preserve the notices required by Section 5. You may not add restrictions that remove or contradict this License. Third-party materials and independently owned Contributions remain under their own terms.
+
+## 7. Commercial Use Prohibited
+
+Commercial Use is prohibited unless the Licensor first grants separate Written Permission. Without it, you must not sell or resell Covered Materials or devices incorporating them; charge for downloads, access, use, features, firmware, control-platform access, subscriptions, or support; offer paid SaaS, hosted control, managed operation, commercial fire-monitoring, robotics or firefighting services based on Covered Materials; monetize through advertising, affiliate links, paid promotion, or sponsorship; bundle Covered Materials into a paid product or service; provide paid installation, configuration, customization, integration, maintenance, training, support, or consulting based on them; commercially manufacture, distribute, or sublicense a derivative product; or use Covered Materials to obtain a commercial advantage for a business.
+
+A genuinely free, non-monetized, non-commercial personal, educational, research, or community deployment is permitted. Ordinary infrastructure expenses for one's own non-commercial deployment do not alone constitute Commercial Use. Selling hosting, managed operations, integration, access, devices, or services to another party is Commercial Use. Donations, grants, sponsorships, cost recovery, and mixed-purpose activities must not be used to disguise commercial exploitation. If an activity is reasonably ambiguous, obtain Written Permission first.
+
+## 8. Written Commercial Permission
+
+Only Shajeduzzaman Enan, or a person expressly authorized by him in writing, may grant commercial permission for rights he owns or controls. A separate agreement must identify the recipient, materials, authorized activities, territory, duration, manufacturing and distribution rights, and applicable fees or conditions. Silence, repository visibility, a star, fork, download, issue, pull request, or attribution is not permission. A separate agreement changes rights only for its named recipient and scope.
+
+## 9. Contributions
+
+Contributors retain ownership of their original Contributions unless a separate written agreement states otherwise. A Contribution is covered only where its Contributor has authority and expressly agrees in writing to the non-commercial public grant, such as through a Contributor License Agreement or explicit contribution statement. A pull request or its acceptance alone does not transfer copyright or grant commercial relicensing rights. Commercial relicensing of a Contribution requires that Contributor's separate explicit prior written consent or a CLA expressly granting that right.
+
+## 10. Third-Party Materials and User Data
+
+Third-party components remain under their own licenses and service terms. This License does not replace or override them. Arduino and ESP board packages, Servo and other libraries, Python packages if later added, AI-provider APIs and models, Telegram, WhatsApp, Supabase, camera/media services, and hardware manufacturers remain subject to their respective terms.
+
+Telemetry, logs, archive databases, camera frames, video files, audio recordings, phone numbers, contact identifiers, chat IDs, uploaded files, credentials, personal information, operator data, and other User Data are not Covered Materials. This License does not transfer ownership of such data or grant access to it. You are responsible for obtaining all necessary permissions and consents before collecting, storing, processing, or sharing them. Do not commit real credentials, private recordings, personal data, or production secrets to a repository.
+
+## 11. AI and Machine-Learning Restrictions
+
+Without prior Written Permission, you must not use Covered Materials to train, fine-tune, distill, or otherwise develop or improve an AI or machine-learning model. Prohibited activities include creating source-code or instruction training datasets, synthetic training corpora, model-development benchmarks, embedding-model training corpora, or bulk-scraped collections for model development. This applies whether the intended model development is commercial or non-commercial, subject to non-waivable rights under applicable law.
+
+Ordinary AI-assisted development is permitted for a Non-Commercial Purpose if the provider and selected settings do not use submitted Covered Materials for prohibited training, fine-tuning, distillation, or model improvement. Do not submit secrets, credentials, personal data, camera/audio recordings, operator telemetry, or unauthorized third-party materials. Normal inference-time application use and private local search/retrieval for non-commercial development are not automatically model training if not used to train or improve a model or create a training dataset. AI output is not automatically a derivative work merely because AI was used; this License applies only to the extent output reproduces or adapts protected expression under applicable law.
+
+## 12. Lawful Use and Safety-Critical Restrictions
+
+Use the software only lawfully and with devices, networks, accounts, cameras, databases, and infrastructure you own or are explicitly authorized to administer. This License does not authorize unauthorized access, surveillance, interception, privacy violations, credential theft, malware, data exfiltration, or misuse of another person's equipment or accounts. You must obtain all permissions, notices, and consents required by applicable law and the relevant platforms.
+
+**VYRON-X is an experimental prototype, not a certified firefighting appliance, autonomous emergency-response system, fire alarm, life-safety system, or substitute for professional emergency response.** The source code, tests, diagrams, and project documentation do not establish regulatory compliance, fire-class detection accuracy, suppression-agent compatibility, hardware reliability, or safe field operation. No guarantee is made that the vehicle will detect, approach, suppress, or report a fire correctly or in time.
+
+Before any physical operation, independently review the current safety documentation, hardware ratings, power design, wiring, fuses, actuator interlocks, emergency-stop circuit, fail-safe behavior, and applicable laws. Qualified engineering and fire-safety professionals must validate any real-world deployment. Do not bypass the physical emergency stop, watchdog, fault handling, pump limits, telemetry freshness checks, access controls, or other safety gates. Do not treat remote commands, AI advice, sensor readings, simulation results, or repository build reports as proof that a physical system is safe.
+
+Never test this prototype on a real uncontrolled fire. Never use water on live electrical equipment or flammable-liquid fires. Use only supervised, controlled, suitable test environments and fire-safety procedures. A physical emergency stop, properly rated power hardware, fuses, and human supervision are essential; software safeguards do not replace them. Automatic movement, automatic water discharge, and any disabled or unvalidated mode must remain disabled unless independently validated by qualified professionals.
+
+## 13. Disclaimer of Warranty
+
+Covered Materials are provided "AS IS" and "AS AVAILABLE", without warranties or conditions, express or implied, to the maximum extent permitted by applicable law. The Licensor does not warrant uninterrupted operation, fitness for a particular purpose, merchantability, non-infringement, security, accuracy, hardware compatibility, sensor performance, AI output, command delivery, fire detection, fire suppression, emergency notification, regulatory compliance, or safety. Non-waivable statutory rights remain unaffected.
+
+## 14. Limitation of Liability
+
+To the maximum extent permitted by applicable law, the Licensor is not liable for indirect, incidental, special, exemplary, punitive, or consequential loss, loss of profits, revenue, data, goodwill, business interruption, property damage, bodily injury, fire damage, equipment failure, failed detection or suppression, missed alerts, unsafe actuation, or security incidents arising from use or inability to use Covered Materials. To the maximum extent permitted by law, aggregate liability will not exceed the amount, if any, paid directly to the Licensor for a license to the relevant Covered Materials during the twelve months preceding the event. The fee for permissions under this public non-commercial License is zero. Liability that cannot lawfully be limited is not limited.
+
+## 15. Termination
+
+Permissions terminate automatically if you materially breach this License. Where a breach can be remedied, the Licensor may give written notice and a reasonable opportunity to cure it. Reinstatement may occur upon cure or Written Permission. Upon termination, stop the activity causing the breach and stop exercising terminated permissions. A breach by one recipient does not automatically terminate the rights of compliant downstream recipients. Accrued rights and claims are unaffected, subject to applicable law.
+
+## 16. Effective Date and No Retroactive Authorization
+
+This License becomes effective when this exact Version 1.1 text is committed to the default branch of the Official Repository. The Effective Date is the date of that commit. From that date, its permissions and conditions apply to Covered Materials that the Licensor owns or is legally authorized to license, including eligible first-party materials already present in this repository and later first-party additions.
+
+This License does not retroactively authorize conduct before the Effective Date, waive accrued claims, or modify separate signed agreements, prior Written Permissions, third-party licenses, contributor agreements, User Data rights, or rights the Licensor is not authorized to license. Repository access or visibility alone is not a separate commercial permission.
+
+## 17. General Terms
+
+No endorsement or affiliation is granted. If a provision is unenforceable, it will be limited to the minimum extent necessary and the remaining terms continue to apply. Failure to enforce a provision is not a waiver. This License states the public copyright permissions and conditions for Covered Materials, subject to third-party rights, separate agreements, and mandatory law. No governing-law jurisdiction or court is selected here; mandatory conflict-of-law rules and non-waivable rights remain applicable. The English text controls unless applicable law requires otherwise.
+
+## 18. License Identification
+
+**Name:** VYRON-X Public Attribution Non-Commercial License  
+**Version:** 1.1  
+**Status:** Active upon commit to the default branch of the Official Repository  
+**Identifier:** `LicenseRef-VYRON-X-PANC-1.1`  
+**Licensor:** Shajeduzzaman Enan  
+**Project:** VYRON-X — Universal Fire Fighting Vehicle Firmware  
+**Effective Date:** Date of commit of this License to the default branch  
+**Official Repository:** https://github.com/shajeduzzamanenan992008inc/VYRON-X-AI-Powered-Fire-Fighting-Car
+
+---
+
+**END OF VYRON-X PUBLIC ATTRIBUTION NON-COMMERCIAL LICENSE v1.1**

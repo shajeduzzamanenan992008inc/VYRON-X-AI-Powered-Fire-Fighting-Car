@@ -199,3 +199,21 @@ sensor or actuator was available; hardware behaviour remains unverified.
 
 [docs/ROADMAP.md](VYRON_X_Fire_Fighting_Car/docs/ROADMAP.md) separates implemented features from optional
 hardware and planned work.
+
+## License and Attribution
+
+This repository is licensed under the **VYRON-X Public Attribution Non-Commercial License v1.1** ([LICENSE](./LICENSE); identifier `LicenseRef-VYRON-X-PANC-1.1`).
+
+- **Non-commercial use only:** viewing, studying, copying, modifying, building, testing, running, deploying, and sharing are permitted only for a Non-Commercial Purpose, subject to the full license.
+- **Attribution required:** retain the VYRON-X project identity, original copyright and author notices, this complete license, and the official repository link; clearly identify modifications.
+- **Commercial use prohibited:** commercial manufacturing, business deployment, monetization, paid services, resale, and use for commercial advantage require prior written permission.
+- **AI/ML training prohibited:** training, fine-tuning, distillation, or model improvement using Covered Materials requires prior written permission. Non-commercial AI-assisted coding is permitted only under the conditions in the LICENSE.
+- **Third-party and data boundary:** third-party libraries, Arduino/ESP board packages, hardware, external services, credentials, API keys, telemetry, recordings, and operator/user data remain outside this license or under their own terms.
+- **Prototype safety:** VYRON-X is experimental and is not a certified firefighting or life-safety system. Do not test it on a real uncontrolled fire or bypass physical and firmware safety interlocks. Follow [docs/SAFETY.md](VYRON_X_Fire_Fighting_Car/docs/SAFETY.md); independent professional validation is required before any real-world use.
+
+This license is source-available and non-commercial; **it is not an OSI-approved Open Source license**. Read the complete [LICENSE](./LICENSE) before copying, modifying, building, deploying, or redistributing.
+
+- **Project:** VYRON-X — Universal Fire Fighting Vehicle Firmware
+- **Founder & Builder:** Shajeduzzaman Enan
+- **Platform:** ESP32 / Arduino firmware and Python command platform
+
