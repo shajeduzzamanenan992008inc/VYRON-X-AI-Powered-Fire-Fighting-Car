@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VYRON-X AI — Command Center</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="logo">VX</span>
+    <div>
+      <h1>VYRON-X AI</h1>
+      <p class="sub">Fire fighting vehicle — command center</p>
+    </div>
+  </div>
+  <div class="chips">
+    <span id="linkChip" class="chip">link: unknown</span>
+    <span id="simChip" class="chip warn hidden">SIMULATION</span>
+    <span id="connChip" class="chip bad">offline</span>
+  </div>
+</header>
+
+<section class="authbar" id="authbar">
+  <label for="token">Dashboard access token</label>
+  <input id="token" type="password" autocomplete="off" placeholder="Used once to create a short-lived session">
+  <button id="connectBtn" class="btn">Connect</button>
+  <button id="disconnectBtn" class="btn ghost">Disconnect</button>
+  <span id="authMsg" class="muted"></span>
+</section>
+
+<main class="grid">
+  <section class="card tiles-card">
+    <h2>Vehicle state</h2>
+    <div class="tiles">
+      <div class="tile"><span>State</span><strong id="tState">—</strong></div>
+      <div class="tile"><span>Mode</span><strong id="tMode">—</strong></div>
+      <div class="tile"><span>Safety</span><strong id="tSafety">—</strong></div>
+      <div class="tile"><span>Motor</span><strong id="tMotor">—</strong></div>
+      <div class="tile"><span>Battery</span><strong id="tBattery">—</strong></div>
+      <div class="tile"><span>Pump</span><strong id="tPump">—</strong></div>
+      <div class="tile"><span>Nozzle</span><strong id="tServo">—</strong></div>
+      <div class="tile"><span>Distance</span><strong id="tDist">—</strong></div>
+      <div class="tile"><span>Controller</span><strong id="tTemp">—</strong></div>
+      <div class="tile"><span>Uptime</span><strong id="tUptime">—</strong></div>
+    </div>
+    <p class="muted small" id="firmwareLine">firmware: —</p>
+  </section>
+
+  <section class="card drive-card">
+    <h2>Manual drive</h2>
+    <p class="muted small">Release the stick or lose the page and motion stops. The firmware also expires every motion command.</p>
+    <div class="joystick" id="joy" role="application" aria-label="Drive joystick" tabindex="0">
+      <div class="joy-ring"></div>
+      <div class="joy-knob" id="knob"></div>
+    </div>
+    <div class="row">
+      <label for="speed">Speed</label>
+      <input id="speed" type="range" min="0" max="100" step="5" value="60">
+      <output id="speedOut">60%</output>
+    </div>
+    <div class="row buttons">
+      <button class="btn" data-cmd="motion.stop">STOP</button>
+      <button class="btn danger" id="estopBtn">EMERGENCY STOP</button>
+      <button class="btn ghost" id="resetBtn">RESET</button>
+    </div>
+    <div class="row buttons">
+      <button class="btn" id="modeManual">MANUAL mode</button>
+      <button class="btn ghost" id="modeAssisted">ASSISTED mode</button>
+      <button class="btn ghost" id="modeAutonomous" disabled title="Autonomous driving is not validated">AUTONOMOUS (unavailable)</button>
+    </div>
+    <p class="muted small">ASSISTED uses the ultrasonic sensor: if distance data is missing or invalid, the car stops instead of driving blind. AUTONOMOUS is refused by the firmware until perception and safety are validated.</p>
+    <div class="row">
+      <label for="nozzleAngle">Nozzle angle</label>
+      <input id="nozzleAngle" type="range" min="50" max="110" step="5" value="90">
+      <output id="nozzleOut">90°</output>
+      <button class="btn" id="nozzleSetBtn">Set nozzle</button>
+    </div>
+    <div class="row">
+      <button class="btn" data-cmd="pump.on">Pump ON</button>
+      <button class="btn" data-cmd="pump.off">Pump OFF</button>
+      <button class="btn ghost" data-cmd="system.diagnostics">Self test</button>
+    </div>
+    <p class="muted small">Diagonal movement is not implemented: the firmware has four discrete motor commands, so the stick maps to one direction at a time.</p>
+  </section>
+
+  <section class="card log-card">
+    <h2>Commands</h2>
+    <div class="log" id="cmdLog"><p class="muted small">No commands yet.</p></div>
+  </section>
+
+  <section class="card events-card">
+    <h2>Events</h2>
+    <div class="log" id="eventLog"><p class="muted small">Waiting for data.</p></div>
+  </section>
+
+  <section class="card camera-card">
+    <h2>Live camera & video recording</h2>
+    <div class="camera-frame">
+      <img id="cameraFrame" alt="VYRON-X camera stream" hidden>
+      <div id="cameraPlaceholder" class="camera-placeholder">Camera not configured</div>
+    </div>
+    <div class="row camera-controls">
+      <span class="status" id="cameraStatus">Camera: checking…</span>
+      <button class="btn" id="cameraRefresh">Refresh preview</button>
+      <button class="btn ghost" id="cameraAnalyze">AI visual advisory</button>
+      <button class="btn" id="cameraRecordStart">Start recording</button>
+      <button class="btn danger" id="cameraRecordStop">Stop recording</button>
+    </div>
+    <div class="log" id="cameraRecordings"><p class="muted small">No recordings yet.</p></div>
+    <p class="muted small" id="cameraMessage">Configure VYRON_CAMERA_URL and install FFmpeg on the server.</p>
+    <p class="muted small" id="cameraVisionResult">AI vision: advisory only; not a certified fire detector and cannot operate the pump or motors.</p>
+  </section>
+
+  <section class="card archive-card">
+    <h2>Persistent event & telemetry archive</h2>
+    <div class="tiles">
+      <div class="tile"><span>Local records</span><strong id="archiveTotal">—</strong></div>
+      <div class="tile"><span>Waiting to sync</span><strong id="archivePending">—</strong></div>
+      <div class="tile"><span>Cloud sync</span><strong id="archiveCloud">—</strong></div>
+      <div class="tile"><span>Sync worker</span><strong id="archiveWorker">—</strong></div>
+      <div class="tile"><span>Video cloud uploads</span><strong id="archiveMediaSync">—</strong></div>
+    </div>
+    <div class="row archive-controls">
+      <input id="archiveSearch" type="search" maxlength="120" placeholder="Search events or sensor data">
+      <select id="archiveKind">
+        <option value="">All record types</option>
+        <option value="event">Events</option>
+        <option value="telemetry">Telemetry snapshots</option>
+      </select>
+      <button class="btn" id="archiveRefresh">Search</button>
+      <button class="btn ghost" id="archiveExport">Export JSON</button>
+    </div>
+    <div class="row archive-controls">
+      <label>Delete records older than
+        <input id="archiveRetentionDays" type="number" min="1" max="3650" value="90"> days
+      </label>
+      <button class="btn danger" id="archiveDeleteOld">Delete old records</button>
+    </div>
+    <div class="log" id="archiveLog"><p class="muted small">Archive starts with the dashboard server.</p></div>
+    <p class="muted small" id="archiveMessage"></p>
+  </section>
+
+  <section class="card settings-card" id="settingsCard">
+    <h2>Secure integration settings</h2>
+    <p class="muted small">Credentials are saved to the server-side .env file. Existing secrets are never returned to this browser. Startup-managed services need a dashboard restart after changes.</p>
+    <div class="settings-grid">
+      <div class="settings-group">
+        <h3>Device Wi-Fi provisioning</h3>
+        <label>Wi-Fi SSID <input id="settingDeviceWifiSsid" maxlength="32" autocomplete="off" placeholder="2.4 GHz Wi-Fi network"></label>
+        <label>Wi-Fi password <input id="settingDeviceWifiPassword" type="password" maxlength="63" autocomplete="new-password" placeholder="8–63 characters"></label>
+        <p class="muted small">With --serial connected to ESP32/ESP32-S3, Save can provision credentials into device NVS over USB. Other boards only save these settings on the server.</p>
+        <h3>Cloud AI</h3>
+        <label>Provider
+          <select id="settingAiProvider"><option value="auto">Auto select</option><option value="openai">OpenAI</option><option value="gemini">Google Gemini</option></select>
+        </label>
+        <label>Model ID <input id="settingAiModel" maxlength="120"></label>
+        <label>OpenAI API key <input id="settingOpenAiKey" type="password" autocomplete="new-password" placeholder="Enter to replace key"></label>
+        <label>Google AI API key <input id="settingGeminiKey" type="password" autocomplete="new-password" placeholder="Enter to replace key"></label>
+        <label>Speech model <input id="settingSttModel" maxlength="80" value="gpt-4o-mini-transcribe"></label>
+      </div>
+      <div class="settings-group">
+        <h3>Telegram</h3>
+        <label>Bot token <input id="settingTelegramToken" type="password" autocomplete="new-password" placeholder="Enter to replace token"></label>
+        <label>Allowed chat IDs <input id="settingTelegramChats" placeholder="12345,67890"></label>
+      </div>
+      <div class="settings-group">
+        <h3>WhatsApp Business Cloud</h3>
+        <label>Access token <input id="settingWhatsAppToken" type="password" autocomplete="new-password" placeholder="Enter to replace token"></label>
+        <label>Phone number ID <input id="settingWhatsAppPhoneId"></label>
+        <label>Webhook verify token <input id="settingWhatsAppVerify" type="password" autocomplete="new-password" placeholder="Enter to replace token"></label>
+        <label>Meta app secret <input id="settingWhatsAppSecret" type="password" autocomplete="new-password" placeholder="Enter to replace secret"></label>
+        <label>Allowed numbers <input id="settingWhatsAppAllowed" placeholder="+8801..., +8801..."></label>
+        <label>Graph API version <input id="settingWhatsAppVersion" value="v27.0"></label>
+      </div>
+      <div class="settings-group">
+        <h3>SIM800L phone access</h3>
+        <label>Allowed caller numbers <input id="settingCallerAllowlist" placeholder="+8801..., +8801..."></label>
+        <label>Caller role <select id="settingCallerRole"><option value="viewer">Viewer</option><option value="operator">Operator</option><option value="admin">Admin</option></select></label>
+        <label>Caller language <input id="settingCallerLanguage" value="bn"></label>
+        <label>Caller PIN <input id="settingCallerPin" type="password" maxlength="64" autocomplete="new-password" placeholder="Enter to replace PIN"></label>
+        <label>Emergency contacts <input id="settingEmergencyContacts" placeholder="+8801..., +8801..."></label>
+        <label class="settings-check"><input id="settingEmergencyCalls" type="checkbox" disabled> Emergency phone calls</label>
+        <p class="muted small">Disabled in this prototype: the SIM800L bridge cannot play a spoken alert or AI voice. Use Telegram/WhatsApp alerts until a real audio gateway is installed and validated.</p>
+      </div>
+      <div class="settings-group">
+        <h3>Camera and video</h3>
+        <label>RTSP / HTTP camera URL <input id="settingCameraUrl" type="password" autocomplete="new-password" placeholder="Enter to replace URL"></label>
+        <label>FFmpeg executable <input id="settingFfmpeg" value="ffmpeg"></label>
+        <label>Media directory <input id="settingMediaDir" value="platform/data/media"></label>
+        <label>Video segment seconds <input id="settingVideoSegment" type="number" min="10" max="3600" value="60"></label>
+      </div>
+      <div class="settings-group">
+        <h3>Supabase cloud archive</h3>
+        <label>Project URL <input id="settingSupabaseUrl" placeholder="https://PROJECT.supabase.co"></label>
+        <label>Secret key <input id="settingSupabaseKey" type="password" autocomplete="new-password" placeholder="sb_secret_..."></label>
+        <label>Table name <input id="settingSupabaseTable" value="vyron_records"></label>
+        <label>Private media bucket <input id="settingSupabaseMediaBucket" value="vyron-media"></label>
+      </div>
+    </div>
+    <div class="row settings-actions">
+      <button class="btn" id="settingsSaveBtn">Save secure settings</button>
+      <button class="btn ghost" id="settingsRefreshBtn">Refresh status</button>
+      <span class="status" id="settingsStatus">Checking settings…</span>
+    </div>
+    <div class="tiles" id="settingsConfigured"></div>
+    <p class="muted small" id="settingsMessage"></p>
+  </section>
+
+  <section class="card voice-card" id="voiceCard">
+    <h2>AI voice & telephony <span class="chip warn">beta</span></h2>
+    <p class="muted small">Phone call control center. Backend telephony must be configured for real calls.</p>
+    <div class="tiles">
+      <div class="tile"><span>Call state</span><strong id="vCallState">IDLE</strong></div>
+      <div class="tile"><span>Direction</span><strong id="vDirection">—</strong></div>
+      <div class="tile"><span>Number</span><strong id="vNumber">—</strong></div>
+      <div class="tile"><span>Language</span><strong id="vLanguage">—</strong></div>
+      <div class="tile"><span>Auth</span><strong id="vAuth">—</strong></div>
+      <div class="tile"><span>SIM800L link</span><strong id="vBackend">—</strong></div>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <input id="callNumber" type="text" placeholder="+880..." style="flex:1 1 180px">
+      <button class="btn" id="callBtn">Call</button>
+      <button class="btn" id="answerBtn">Answer</button>
+      <input id="callPin" type="password" maxlength="64" autocomplete="off" placeholder="Caller PIN (if required)">
+      <button class="btn ghost" id="verifyPinBtn">Verify PIN</button>
+      <button class="btn danger" id="hangupBtn">Hang up</button>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <input id="assistantText" type="text" maxlength="4000"
+             placeholder="Ask about status, battery, fire or give a safe text command..."
+             style="flex:1 1 280px">
+      <button class="btn" id="assistantSendBtn">Ask AI / send text command</button>
+      <button class="btn ghost" id="voiceRecordStart">Record voice</button>
+      <button class="btn danger" id="voiceRecordStop" disabled>Stop & transcribe</button>
+      <button class="btn ghost" id="voiceSpeakReply">Read reply aloud</button>
+    </div>
+    <p class="muted small" id="assistantReply">Checking cloud AI configuration…</p>
+    <p class="muted small" id="voiceCaptureStatus">Microphone requires HTTPS or localhost and browser permission. Speech-to-text uses the OpenAI API key.</p>
+    <p class="muted small" id="voiceMsg"></p>
+  </section>
+
+  <section class="card sim-card hidden" id="simCard">
+    <h2>Simulation inputs <span class="chip warn">not hardware</span></h2>
+    <p class="muted small">These controls change the simulated device only. They do not exist on the vehicle.</p>
+    <div class="row">
+      <label>Physical E-stop <input type="checkbox" id="simEstop"></label>
+    </div>
+    <div class="row">
+      <label>Fire class
+        <select id="simFireClass">
+          <option>UNKNOWN</option><option>A</option><option>B</option>
+          <option>C</option><option>D</option><option>K</option>
+        </select>
+      </label>
+    </div>
+    <div class="row">
+      <label>Tank low <input type="checkbox" id="simTankLow"></label>
+      <label>Battery <input type="number" id="simBattery" min="9" max="13" step="0.1" value="12.4"></label>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <p>Prototype. The web E-stop is not a substitute for a physical emergency stop. Read docs/SAFETY.md before power-up.</p>
+</footer>
+
+<script src="/app.js"></script>
+</body>
+</html>

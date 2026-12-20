@@ -1,0 +1,130 @@
+name: VYRON-X CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  platform-tests:
+    name: Python platform tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository (SHA-256 Git object format)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number || '' }}
+        run: |
+          git init --object-format=sha256
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          AUTH="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          git config http.https://github.com/.extraheader "AUTHORIZATION: basic $AUTH"
+          if [ -n "$PR_NUMBER" ]; then
+            REF="refs/pull/$PR_NUMBER/head"
+          else
+            REF="refs/heads/main"
+          fi
+          git -c protocol.version=2 fetch --depth=1 origin "$REF"
+          git checkout --detach FETCH_HEAD
+          git config --local --unset-all http.https://github.com/.extraheader
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run platform unit and HTTP tests
+        working-directory: platform
+        run: bash ./run_tests.sh
+      - name: Validate dashboard JavaScript syntax
+        run: node --check platform/web/app.js
+
+  firmware-host-tests:
+    name: Firmware host logic tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository (SHA-256 Git object format)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number || '' }}
+        run: |
+          git init --object-format=sha256
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          AUTH="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          git config http.https://github.com/.extraheader "AUTHORIZATION: basic $AUTH"
+          if [ -n "$PR_NUMBER" ]; then
+            REF="refs/pull/$PR_NUMBER/head"
+          else
+            REF="refs/heads/main"
+          fi
+          git -c protocol.version=2 fetch --depth=1 origin "$REF"
+          git checkout --detach FETCH_HEAD
+          git config --local --unset-all http.https://github.com/.extraheader
+      - name: Install compiler
+        run: sudo apt-get update && sudo apt-get install -y g++
+      - name: Run firmware host tests
+        run: bash VYRON_X_Fire_Fighting_Car/tests/host/run_tests.sh
+
+  board-builds:
+    name: Arduino compile matrix
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - fqbn: esp32:esp32:esp32s3
+            core: esp32:esp32@4.0.0
+            extra_index: https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          - fqbn: esp32:esp32:esp32
+            core: esp32:esp32@4.0.0
+            extra_index: https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          - fqbn: arduino:mbed_giga:giga
+            core: arduino:mbed_giga@4.6.0
+            extra_index: ""
+          - fqbn: arduino:avr:mega
+            core: arduino:avr@1.8.8
+            extra_index: ""
+          - fqbn: arduino:avr:uno
+            core: arduino:avr@1.8.8
+            extra_index: ""
+          - fqbn: arduino:avr:nano
+            core: arduino:avr@1.8.8
+            extra_index: ""
+    steps:
+      - name: Checkout repository (SHA-256 Git object format)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number || '' }}
+        run: |
+          git init --object-format=sha256
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          AUTH="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          git config http.https://github.com/.extraheader "AUTHORIZATION: basic $AUTH"
+          if [ -n "$PR_NUMBER" ]; then
+            REF="refs/pull/$PR_NUMBER/head"
+          else
+            REF="refs/heads/main"
+          fi
+          git -c protocol.version=2 fetch --depth=1 origin "$REF"
+          git checkout --detach FETCH_HEAD
+          git config --local --unset-all http.https://github.com/.extraheader
+      - uses: arduino/setup-arduino-cli@v2
+      - name: Install board core
+        env:
+          CORE: ${{ matrix.core }}
+          EXTRA_INDEX: ${{ matrix.extra_index }}
+        run: |
+          arduino-cli core update-index
+          if [ -n "$EXTRA_INDEX" ]; then
+            arduino-cli core update-index --additional-urls "$EXTRA_INDEX"
+            arduino-cli core install "$CORE" --additional-urls "$EXTRA_INDEX"
+          else
+            arduino-cli core install "$CORE"
+          fi
+      - name: Install Servo library
+        run: arduino-cli lib install "Servo@1.3.0"
+      - name: Compile firmware
+        env:
+          FQBN: ${{ matrix.fqbn }}
+        run: arduino-cli compile --fqbn "$FQBN" VYRON_X_Fire_Fighting_Car

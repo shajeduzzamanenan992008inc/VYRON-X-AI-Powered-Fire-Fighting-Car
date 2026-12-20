@@ -1,0 +1,1264 @@
+"""HTTP dashboard: static page, JSON state, Server-Sent Events, commands.
+
+Standard library only. No WebSocket dependency is needed: telemetry is pushed
+with SSE and commands are small POSTs.
+
+Security: VYRON_DASHBOARD_TOKEN is used only to bootstrap short-lived browser
+sessions. It is not accepted as a URL or per-request API credential. The server
+refuses to start with an empty token or a placeholder, exactly like the
+firmware dashboard refuses placeholder credentials.
+"""
+
+from __future__ import annotations
+
+import argparse
+import http.cookies
+import hmac
+import json
+import os
+import re
+import secrets
+import ssl
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse, urlsplit
+
+from .config import load_dotenv
+from .hub import Hub
+from .mcp import McpService
+from .protocol import ProtocolError, Reject
+
+MAX_BODY = 8192
+SESSION_TTL_SECONDS = 30 * 60
+EVENT_TICKET_TTL_SECONDS = 15
+SESSION_COOKIE = "vyron_session"
+PLACEHOLDER_PREFIX = "CHANGE_ME"
+STATIC_FILES = {
+    "/": ("index.html", "text/html; charset=utf-8"),
+    "/index.html": ("index.html", "text/html; charset=utf-8"),
+    "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+    "/style.css": ("style.css", "text/css; charset=utf-8"),
+}
+GET_ONLY_PATHS = {
+    "/api/health", "/api/state", "/api/events", "/api/eventlog",
+    "/api/telephony", "/api/archive/status", "/api/archive",
+    "/api/archive/export", "/api/whatsapp/status", "/api/camera/status",
+    "/api/camera/frame", "/api/camera/media",
+    "/api/ai/status",
+}
+POST_ONLY_PATHS = {
+    "/api/session/logout", "/api/events/ticket", "/api/voice/transcribe",
+    "/api/camera/recording/delete", "/api/camera/analyze",
+    "/api/camera/record/start", "/api/camera/record/stop",
+    "/api/archive/delete", "/api/command", "/api/sim", "/api/deadman",
+    "/api/voice/text", "/api/call", "/api/call/answer", "/api/call/verify",
+    "/api/call/hangup",
+    "/api/mcp",
+}
+
+
+class ConfigError(RuntimeError):
+    pass
+
+
+class DashboardSessions:
+    """Short-lived in-memory browser sessions and one-use SSE tickets."""
+
+    def __init__(self, clock=None):
+        self._lock = threading.RLock()
+        self._sessions: dict[str, tuple[str, float]] = {}
+        self._tickets: dict[str, tuple[str, float]] = {}
+        self._clock = clock or time.monotonic
+
+    def _prune(self, now: float) -> None:
+        self._sessions = {
+            sid: value for sid, value in self._sessions.items() if value[1] > now
+        }
+        self._tickets = {
+            ticket: value for ticket, value in self._tickets.items()
+            if value[1] > now and value[0] in self._sessions
+        }
+
+    def create(self, previous_id: str | None = None) -> tuple[str, str]:
+        now = self._clock()
+        with self._lock:
+            self._prune(now)
+            if previous_id:
+                self._sessions.pop(previous_id, None)
+            session_id = secrets.token_urlsafe(32)
+            csrf_token = secrets.token_urlsafe(32)
+            self._sessions[session_id] = (
+                csrf_token, now + SESSION_TTL_SECONDS
+            )
+            return session_id, csrf_token
+
+    def csrf_token(self, session_id: str) -> str | None:
+        now = self._clock()
+        with self._lock:
+            self._prune(now)
+            value = self._sessions.get(session_id)
+            return value[0] if value else None
+
+    def revoke(self, session_id: str) -> None:
+        with self._lock:
+            self._sessions.pop(session_id, None)
+            for ticket, value in list(self._tickets.items()):
+                if value[0] == session_id:
+                    self._tickets.pop(ticket, None)
+
+    def issue_event_ticket(self, session_id: str) -> str | None:
+        now = self._clock()
+        with self._lock:
+            self._prune(now)
+            if session_id not in self._sessions:
+                return None
+            ticket = secrets.token_urlsafe(24)
+            self._tickets[ticket] = (
+                session_id, now + EVENT_TICKET_TTL_SECONDS
+            )
+            return ticket
+
+    def consume_event_ticket(self, ticket: str) -> str | None:
+        now = self._clock()
+        with self._lock:
+            self._prune(now)
+            value = self._tickets.pop(ticket, None)
+            if not value or value[0] not in self._sessions:
+                return None
+            return value[0]
+
+
+def build_telephony(hub: Hub, env=None):
+    """Attach the telephony manager only to a real serial modem backend.
+
+    Incoming numbers are deny-by-default. Populate VYRON_CALLER_ALLOWLIST with
+    comma-separated E.164 numbers before any inbound call can be answered.
+    """
+    from .caller_auth import AuthorizedCaller, CallerAuthenticator, CallerRole
+    from .telephony import TelephonyConfig, TelephonyManager
+
+    env = os.environ if env is None else env
+    auth = CallerAuthenticator()
+    role = {
+        "viewer": CallerRole.VIEWER,
+        "operator": CallerRole.OPERATOR,
+        "admin": CallerRole.ADMIN,
+    }.get(str(env.get("VYRON_CALLER_ROLE", "viewer")).lower(), CallerRole.VIEWER)
+    language = str(env.get("VYRON_CALLER_LANGUAGE", "bn"))[:12]
+    pin = str(env.get("VYRON_CALLER_PIN", ""))
+
+    for raw_number in str(env.get("VYRON_CALLER_ALLOWLIST", "")).split(","):
+        number = raw_number.strip()
+        if re.fullmatch(r"\+[1-9][0-9]{7,14}", number):
+            auth.register(AuthorizedCaller(
+                number=number,
+                label="Dashboard allowlist",
+                role=role,
+                language=language,
+                pin=pin,
+            ))
+
+    device = hub.device
+    required = ("dial", "answer", "hangup", "is_ringing", "is_in_call", "caller_id")
+    backend = device if all(callable(getattr(device, name, None)) for name in required) else None
+    return TelephonyManager(
+        config=TelephonyConfig(),
+        auth=auth,
+        backend=backend,
+        telemetry_provider=lambda: hub.telemetry(),
+    )
+
+
+
+def load_token(env=None) -> str:
+    env = os.environ if env is None else env
+    token = (env.get("VYRON_DASHBOARD_TOKEN") or "").strip()
+    if not token:
+        raise ConfigError("VYRON_DASHBOARD_TOKEN is not set")
+    if token.startswith(PLACEHOLDER_PREFIX):
+        raise ConfigError("VYRON_DASHBOARD_TOKEN is still a placeholder")
+    return token
+
+
+class DashboardServer(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def __init__(self, address, hub: Hub, token: str, web_dir: Path,
+                 telephony=None, voice_service=None, whatsapp=None, archive=None,
+                 camera=None, settings=None, media_sync=None):
+        super().__init__(
+            address, _make_handler(hub, token, web_dir, telephony, voice_service,
+                                   whatsapp, archive, camera, settings, media_sync)
+        )
+        self.hub, self.telephony, self.voice_service = hub, telephony, voice_service
+        self.whatsapp, self.archive, self.camera = whatsapp, archive, camera
+        self.settings, self.media_sync = settings, media_sync
+
+
+def _make_handler(hub: Hub, token: str, web_dir: Path,
+                  telephony=None, voice_service=None, whatsapp=None, archive=None,
+                  camera=None, settings=None, media_sync=None):
+    token_bytes = token.encode()
+    sessions = DashboardSessions()
+    mcp_service = McpService(hub, voice_service=voice_service, camera=camera)
+
+    class Handler(BaseHTTPRequestHandler):
+        server_version = "VYRON-X-AI/0.1"
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, *args):  # keep the console clean
+            return
+
+        def end_headers(self):
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header(
+                "Permissions-Policy", "camera=(), microphone=(self), geolocation=()"
+            )
+            self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+            self.send_header(
+                "Content-Security-Policy",
+                "default-src 'self'; base-uri 'none'; object-src 'none'; "
+                "frame-ancestors 'none'; form-action 'self'; script-src 'self'; "
+                "style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; "
+                "connect-src 'self'; media-src 'self' blob:",
+            )
+            if isinstance(self.connection, ssl.SSLSocket):
+                self.send_header("Strict-Transport-Security", "max-age=31536000")
+            super().end_headers()
+
+        # -- helpers --------------------------------------------------------
+
+        def _session_id(self) -> str | None:
+            cookie = http.cookies.SimpleCookie()
+            try:
+                cookie.load(self.headers.get("Cookie", ""))
+            except http.cookies.CookieError:
+                return None
+            morsel = cookie.get(SESSION_COOKIE)
+            if morsel is None:
+                return None
+            session_id = morsel.value
+            return session_id if sessions.csrf_token(session_id) else None
+
+        def _authorised(self, params: dict | None = None) -> bool:
+            return self._session_id() is not None
+
+        def _origin_valid(self) -> bool:
+            origin = self.headers.get("Origin", "")
+            host = self.headers.get("Host", "")
+            parsed = urlsplit(origin)
+            return (
+                parsed.scheme in ("http", "https")
+                and bool(parsed.netloc)
+                and parsed.netloc.lower() == host.lower()
+                and not parsed.path
+                and not parsed.query
+                and not parsed.fragment
+                and self.headers.get("Sec-Fetch-Site", "same-origin") != "cross-site"
+            )
+
+        def _csrf_valid(self, session_id: str | None = None) -> bool:
+            session_id = session_id or self._session_id()
+            expected = sessions.csrf_token(session_id) if session_id else None
+            supplied = self.headers.get("X-VYRON-CSRF", "")
+            return bool(
+                expected
+                and supplied
+                and self._origin_valid()
+                and hmac.compare_digest(supplied.encode(), expected.encode())
+            )
+
+        def _set_session_cookie(self, session_id: str, clear: bool = False) -> None:
+            max_age = 0 if clear else SESSION_TTL_SECONDS
+            value = "" if clear else session_id
+            secure = isinstance(self.connection, ssl.SSLSocket)
+            secure = secure or urlsplit(self.headers.get("Origin", "")).scheme == "https"
+            cookie = (
+                "%s=%s; Path=/; HttpOnly; SameSite=Strict; Max-Age=%d"
+                % (SESSION_COOKIE, value, max_age)
+            )
+            if secure:
+                cookie += "; Secure"
+            self.send_header("Set-Cookie", cookie)
+
+        def _json(self, code: int, payload: dict, headers: dict | None = None) -> None:
+            body = json.dumps(payload).encode()
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            for name, value in (headers or {}).items():
+                self.send_header(name, value)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _text(self, code: int, value: str) -> None:
+            body = str(value).encode("utf-8")
+            self.send_response(code)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _read_body(self, expected_type: str = "application/json",
+                       max_bytes: int = MAX_BODY) -> bytes:
+            if self.headers.get("Transfer-Encoding"):
+                raise ProtocolError(Reject.MALFORMED, "transfer encoding is not supported")
+            media_type = self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
+            if media_type != expected_type:
+                raise ProtocolError(
+                    Reject.MALFORMED, "content type must be %s" % expected_type
+                )
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                raise ProtocolError(Reject.MALFORMED, "invalid content length") from None
+            if length <= 0 or length > max_bytes:
+                raise ProtocolError(
+                    Reject.MALFORMED, "body must be 1..%d bytes" % max_bytes
+                )
+            body = self.rfile.read(length)
+            if len(body) != length:
+                raise ProtocolError(Reject.MALFORMED, "incomplete request body")
+            return body
+
+        def _read_json(self) -> dict:
+            raw = self._read_body()
+            try:
+                data = json.loads(raw.decode())
+            except (ValueError, UnicodeDecodeError):
+                raise ProtocolError(Reject.MALFORMED, "body is not valid JSON")
+            if not isinstance(data, dict):
+                raise ProtocolError(Reject.MALFORMED, "body must be a JSON object")
+            return data
+
+        # -- routes ---------------------------------------------------------
+
+        def do_GET(self):  # noqa: N802 - http.server API
+            parsed = urlparse(self.path)
+            params = parse_qs(parsed.query)
+            path = parsed.path
+
+            if path in POST_ONLY_PATHS or path.startswith("/api/camera/record/"):
+                self._method_not_allowed()
+                return
+
+            if path == "/webhooks/whatsapp":
+                if whatsapp is None:
+                    self._json(503, {"error": "WhatsApp integration not configured"})
+                    return
+                challenge = whatsapp.verify_challenge(params)
+                if challenge is None:
+                    self._json(403, {"error": "invalid WhatsApp verification token"})
+                else:
+                    self._text(200, challenge)
+                return
+
+            if path in STATIC_FILES:
+                name, content_type = STATIC_FILES[path]
+                self._send_static(web_dir / name, content_type)
+                return
+
+            if path == "/api/health":
+                self._json(200, {"ok": True, "device_link": hub.device.name})
+                return
+
+            if path == "/api/session":
+                session_id = self._session_id()
+                csrf_token = sessions.csrf_token(session_id) if session_id else None
+                if not csrf_token:
+                    self._json(401, {"error": "unauthorized"})
+                    return
+                self._json(200, {
+                    "csrf_token": csrf_token,
+                    "expires_in": SESSION_TTL_SECONDS,
+                })
+                return
+
+            if path == "/api/events":
+                ticket = (params.get("ticket") or [""])[0]
+                session_id = sessions.consume_event_ticket(ticket)
+                if not session_id:
+                    self._json(401, {"error": "invalid or expired event ticket"})
+                    return
+                self._stream_events(session_id)
+                return
+
+            if path in ("/api/state", "/api/eventlog"):
+                if not self._authorised(params):
+                    self._json(401, {"error": "unauthorized"})
+                    return
+                if path == "/api/state":
+                    self._json(200, hub.snapshot())
+                else:
+                    try:
+                        since = int((params.get("since") or ["0"])[0] or 0)
+                    except ValueError:
+                        self._json(400, {"error": "invalid event sequence"})
+                        return
+                    if since < 0:
+                        self._json(400, {"error": "invalid event sequence"})
+                        return
+                    self._json(200, {"events": hub.events(since), "last_seq": hub.seq})
+                return
+
+            if path == "/api/telephony":
+                if not self._authorised(params):
+                    self._json(401, {"error": "unauthorized"})
+                    return
+                if telephony is None:
+                    self._json(503, {"error": "telephony not configured"})
+                    return
+                self._json(200, telephony.status())
+                return
+
+            if path == "/api/archive/status":
+                if not self._authorised(params):
+                    self._json(401, {"error": "unauthorized"})
+                    return
+                archive_status = archive.status() if archive else {
+                    "total_records": 0, "unsynced_records": 0, "cloud_enabled": False,
+                }
+                archive_status["media_sync"] = media_sync.status() if media_sync else {
+                    "configured": False, "worker_running": False,
+                    "tracked_files": 0, "uploaded_files": 0, "pending_files": 0,
+                    "last_error": "",
+                }
+                self._json(200, archive_status)
+                return
+
+            if path in ("/api/archive", "/api/archive/export"):
+                if not self._authorised(params):
+                    self._json(401, {"error": "unauthorized"})
+                    return
+                if archive is None:
+                    self._json(503, {"error": "archive unavailable"})
+                    return
+                try:
+                    kind = (params.get("kind") or [None])[0]
+                    since_raw = (params.get("since_ms") or [None])[0]
+                    before_raw = (params.get("before_ms") or [None])[0]
+                    since = int(since_raw) if since_raw else None
+                    before = int(before_raw) if before_raw else None
+                    if path.endswith("/export"):
+                        body = archive.store.export_json(kind, since, before)
+                        self.send_response(200)
+                        self.send_header("Content-Type", "application/json; charset=utf-8")
+                        self.send_header("Content-Disposition", 'attachment; filename="vyron-archive.json"')
+                        self.send_header("Content-Length", str(len(body)))
+                        self.send_header("Cache-Control", "no-store")
+                        self.end_headers()
+                        self.wfile.write(body)
+                    else:
+                        search = (params.get("q") or [""])[0]
+                        limit = int((params.get("limit") or ["100"])[0])
+                        offset = int((params.get("offset") or ["0"])[0])
+                        self._json(200, archive.store.list_records(
+                            kind, since, before, search, limit, offset
+                        ))
+                except (TypeError, ValueError):
+                    self._json(400, {"error": "invalid archive filter"})
+                return
+
+            if path == "/api/whatsapp/status":
+                if not self._authorised(params):
+                    self._json(401, {"error": "unauthorized"})
+                    return
+                self._json(200, whatsapp.status() if whatsapp else {
+                    "configured": False, "worker_running": False,
+                    "allowed_recipients": 0, "queue_depth": 0,
+                })
+                return
+
+            if path == "/api/camera/status":
+                if not self._authorised(params):
+                    self._json(401, {"error":"unauthorized"}); return
+                self._json(200, camera.status() if camera else {
+                    "configured":False,"ffmpeg_available":False,"preview_running":False,
+                    "recording":False,"recordings":[],"last_error":""})
+                return
+
+            if path == "/api/camera/frame":
+                if not self._authorised(params):
+                    self._json(401, {"error":"unauthorized"}); return
+                frame=camera.get_frame() if camera else None
+                if not frame:
+                    self._json(503, {"error":"camera frame unavailable"}); return
+                self.send_response(200); self.send_header("Content-Type","image/jpeg")
+                self.send_header("Content-Length",str(len(frame)))
+                self.send_header("Cache-Control","no-store"); self.end_headers()
+                self.wfile.write(frame); return
+
+            if path == "/api/camera/media":
+                if not self._authorised(params):
+                    self._json(401, {"error":"unauthorized"}); return
+                name = (params.get("name") or [""])[0]
+                media_path = camera.recording_path(name) if camera else None
+                if media_path is None:
+                    self._json(404, {"error":"recording not found"}); return
+                try:
+                    size = media_path.stat().st_size
+                    self.send_response(200)
+                    self.send_header("Content-Type","video/mp4")
+                    self.send_header("Content-Length",str(size))
+                    self.send_header("Content-Disposition",'attachment; filename="%s"' % media_path.name)
+                    self.send_header("Cache-Control","no-store")
+                    self.end_headers()
+                    with media_path.open("rb") as source:
+                        while True:
+                            chunk = source.read(1024 * 1024)
+                            if not chunk: break
+                            self.wfile.write(chunk)
+                except (OSError, BrokenPipeError):
+                    return
+                return
+
+            if path == "/api/settings":
+                if not self._authorised(params):
+                    self._json(401, {"error": "unauthorized"})
+                    return
+                self._json(200, settings.status() if settings else {
+                    "configured": {}, "values": {},
+                    "restart_required": False, "secrets_are_hidden": True,
+                })
+                return
+
+            if path == "/api/ai/status":
+                if not self._authorised(params):
+                    self._json(401, {"error": "unauthorized"})
+                    return
+                provider = getattr(voice_service, "provider", None) if voice_service else None
+                self._json(200, {
+                    "available": provider is not None,
+                    "provider": getattr(provider, "provider_name", "none"),
+                    "fallback_providers": list(
+                        getattr(provider, "fallback_provider_names", ())
+                    ),
+                    "last_provider": getattr(provider, "last_provider_name", ""),
+                    "text_only": True,
+                })
+                return
+
+            self._json(404, {"error": "not found"})
+
+        def do_POST(self):  # noqa: N802 - http.server API
+            path = urlparse(self.path).path
+            if path in STATIC_FILES or path in GET_ONLY_PATHS:
+                self._method_not_allowed()
+                return
+
+            if path == "/api/session":
+                try:
+                    self._read_json()
+                except ProtocolError as error:
+                    self._json(400, {"error": error.detail})
+                    return
+                supplied = self.headers.get("X-VYRON-Token", "")
+                if not self._origin_valid() or not supplied or not hmac.compare_digest(
+                    supplied.encode(), token_bytes
+                ):
+                    self._json(401, {"error": "unauthorized"})
+                    return
+                previous_id = self._session_id()
+                session_id, csrf_token = sessions.create(previous_id)
+                response = json.dumps({
+                    "csrf_token": csrf_token,
+                    "expires_in": SESSION_TTL_SECONDS,
+                }).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(response)))
+                self.send_header("Cache-Control", "no-store")
+                self._set_session_cookie(session_id)
+                self.end_headers()
+                self.wfile.write(response)
+                return
+
+            if path == "/webhooks/whatsapp":
+                if whatsapp is None:
+                    self._json(503, {"error": "WhatsApp integration not configured"})
+                    return
+                try:
+                    raw_body = self._read_body()
+                except ProtocolError as error:
+                    self._json(400, {"accepted": False, "detail": error.detail})
+                    return
+                signature = self.headers.get("X-Hub-Signature-256", "")
+                if not whatsapp.accept_webhook(raw_body, signature):
+                    self._json(401, {"accepted": False, "error": "invalid signature or payload"})
+                    return
+                self._json(200, {"ok": True})
+                return
+
+            session_id = self._session_id()
+            if not session_id:
+                self._json(401, {"error": "unauthorized"})
+                return
+            if not self._csrf_valid(session_id):
+                self._json(403, {"error": "request origin or CSRF token is invalid"})
+                return
+
+            if path == "/api/mcp":
+                try:
+                    body = self._read_body()
+                except ProtocolError:
+                    self._json(400, {
+                        "jsonrpc": "2.0", "id": None,
+                        "error": {"code": -32600, "message": "Invalid request body"},
+                    })
+                    return
+                response = mcp_service.handle(body)
+                if response is None:
+                    self.send_response(202)
+                    self.send_header("Content-Length", "0")
+                    self.send_header("Cache-Control", "no-store")
+                    self.end_headers()
+                else:
+                    self._json(200, response)
+                return
+
+            if path == "/api/session/logout":
+                try:
+                    self._read_json()
+                except ProtocolError as error:
+                    self._json(400, {"error": error.detail})
+                    return
+                sessions.revoke(session_id)
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(b'{"logged_out":true}')))
+                self.send_header("Cache-Control", "no-store")
+                self._set_session_cookie("", clear=True)
+                self.end_headers()
+                self.wfile.write(b'{"logged_out":true}')
+                return
+
+            if path == "/api/events/ticket":
+                try:
+                    self._read_json()
+                except ProtocolError as error:
+                    self._json(400, {"error": error.detail})
+                    return
+                ticket = sessions.issue_event_ticket(session_id)
+                if not ticket:
+                    self._json(401, {"error": "session expired"})
+                    return
+                self._json(200, {
+                    "ticket": ticket,
+                    "expires_in": EVENT_TICKET_TTL_SECONDS,
+                })
+                return
+
+            if path == "/api/voice/transcribe":
+                media_type = self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
+                allowed_audio = {
+                    "audio/webm", "audio/ogg", "audio/wav", "audio/x-wav",
+                    "audio/mpeg", "audio/mp4", "audio/m4a",
+                }
+                if media_type not in allowed_audio:
+                    self._json(415, {"accepted": False, "error": "unsupported audio type"})
+                    return
+                if voice_service is None:
+                    self._json(503, {"accepted": False, "error": "voice service unavailable"})
+                    return
+                api_key = str(os.environ.get("OPENAI_API_KEY") or "").strip()
+                if not api_key or api_key.startswith("CHANGE_ME"):
+                    self._json(503, {"accepted": False, "error": "OpenAI speech-to-text is not configured"})
+                    return
+                try:
+                    length = int(self.headers.get("Content-Length") or 0)
+                except ValueError:
+                    length = 0
+                if (self.headers.get("Transfer-Encoding") or
+                        length < 1 or length > 20 * 1024 * 1024):
+                    self._json(413, {"accepted": False, "error": "audio must be 1 byte to 20 MB"})
+                    return
+                audio = self.rfile.read(length)
+                if len(audio) != length:
+                    self._json(400, {"accepted": False, "error": "incomplete audio upload"})
+                    return
+                from .cloud_ai import AIProviderError, transcribe_audio
+                try:
+                    transcript = transcribe_audio(
+                        api_key, audio, media_type,
+                        model=os.environ.get("VYRON_STT_MODEL", "gpt-4o-mini-transcribe"),
+                    )
+                    turn = voice_service.handle_text(transcript, caller_authenticated=True)
+                    if archive is not None:
+                        result = turn.get("command_result") or {}
+                        try:
+                            archive.store.record("ai.turn", {
+                                "input": transcript[:500],
+                                "reply": str(turn.get("reply") or "")[:500],
+                                "language": str(turn.get("language") or ""),
+                                "input_mode": "voice",
+                                "command_accepted": result.get("accepted") if isinstance(result, dict) else None,
+                            })
+                        except Exception:
+                            pass
+                except AIProviderError as error:
+                    self._json(502, {"accepted": False, "error": str(error)})
+                    return
+                turn["transcript"] = transcript
+                turn["speech_to_text"] = "openai_transcriptions"
+                self._json(200, turn)
+                return
+
+            try:
+                payload = self._read_json()
+            except ProtocolError as error:
+                self._json(400, {"accepted": False, "reason": error.reason.value,
+                                 "detail": error.detail})
+                return
+
+            if path == "/api/settings":
+                if settings is None:
+                    self._json(503, {"saved": False, "error": "settings store unavailable"})
+                    return
+                try:
+                    result = settings.save(payload)
+                except Exception as error:
+                    from .settings import SettingsError
+                    if isinstance(error, (SettingsError, ValueError)):
+                        self._json(400, {"saved": False, "error": str(error)})
+                    else:
+                        self._json(500, {"saved": False, "error": "settings could not be saved"})
+                    return
+                device_wifi = "not_configured"
+                ssid = os.environ.get("VYRON_DEVICE_WIFI_SSID", "")
+                password = os.environ.get("VYRON_DEVICE_WIFI_PASSWORD", "")
+                if ssid and password:
+                    provision = getattr(hub.device, "provision_wifi", None)
+                    if callable(provision):
+                        provision_ok = provision(ssid, password, token)
+                        detail_reader = getattr(hub.device, "last_command_detail", None)
+                        detail = detail_reader() if callable(detail_reader) else ""
+                        if provision_ok and detail == "WIFI_STORED_REBOOT_REQUIRED":
+                            device_wifi = "stored_reboot_required"
+                        elif provision_ok and detail == "WIFI_CONFIGURED_RECONNECTING":
+                            device_wifi = "reconnecting"
+                        elif provision_ok:
+                            device_wifi = "provisioned"
+                        else:
+                            device_wifi = detail or "provisioning_failed"
+                    else:
+                        device_wifi = "saved_on_server_only"
+                self._json(200, {
+                    "saved": True,
+                    "restart_required": result["restart_required"],
+                    "device_wifi": device_wifi,
+                    "settings": result,
+                })
+                return
+
+            if path == "/api/camera/recording/delete":
+                if media_sync is None:
+                    self._json(503, {"deleted": False, "error": "media service unavailable"})
+                    return
+                filename = str(payload.get("name") or "")
+                from .media_sync import MediaSyncError
+                try:
+                    result = media_sync.delete_recording(filename)
+                except MediaSyncError as error:
+                    message = str(error)
+                    code = 404 if "not found" in message else 502 if "Supabase" in message else 400
+                    self._json(code, {"deleted": False, "error": message})
+                    return
+                except OSError:
+                    self._json(500, {"deleted": False, "error": "local recording could not be deleted"})
+                    return
+                self._json(200, result)
+                return
+
+            if path == "/api/camera/analyze":
+                if camera is None:
+                    self._json(503, {"accepted": False, "error": "camera service unavailable"})
+                    return
+                provider = getattr(voice_service, "provider", None) if voice_service else None
+                if provider is None or not callable(getattr(provider, "analyze_image", None)):
+                    self._json(503, {"accepted": False, "error": "vision AI is not configured"})
+                    return
+                frame = camera.get_frame()
+                if not frame:
+                    self._json(503, {"accepted": False, "error": "camera frame unavailable"})
+                    return
+                try:
+                    telemetry = hub.snapshot()
+                    observation = provider.analyze_image(frame, telemetry=telemetry, language="bn")
+                except Exception as error:
+                    from .cloud_ai import AIProviderError
+                    if isinstance(error, AIProviderError):
+                        self._json(502, {"accepted": False, "error": str(error)})
+                    else:
+                        self._json(500, {"accepted": False, "error": "visual analysis failed"})
+                    return
+                if archive is not None:
+                    archive.store.record("vision.advisory", {
+                        "observation": observation,
+                        "actuator_action": "none",
+                        "authority": "advisory_only",
+                    })
+                self._json(200, {
+                    "accepted": True,
+                    "advisory_only": True,
+                    "actuator_action": "none",
+                    "observation": observation,
+                })
+                return
+
+            if path == "/api/camera/record/start":
+                if camera is None:
+                    self._json(503,{"accepted":False,"error":"camera unavailable"}); return
+                result=camera.start_recording()
+                if result.get("accepted") and archive is not None:
+                    archive.store.record("camera.recording",{"action":"started","pid":result.get("pid")})
+                self._json(200 if result.get("accepted") else 409,result); return
+
+            if path == "/api/camera/record/stop":
+                if camera is None:
+                    self._json(503,{"accepted":False,"error":"camera unavailable"}); return
+                result=camera.stop_recording()
+                if result.get("accepted") and archive is not None:
+                    archive.store.record("camera.recording",{"action":"stopped",
+                        "duration_seconds":result.get("duration_seconds"),
+                        "recordings":result.get("recordings",[])})
+                self._json(200 if result.get("accepted") else 409,result); return
+
+            if path == "/api/archive/delete":
+                if archive is None:
+                    self._json(503, {"accepted": False, "error": "archive unavailable"})
+                    return
+                if payload.get("confirm") is not True:
+                    self._json(400, {"accepted": False, "error": "explicit confirm=true required"})
+                    return
+                if payload.get("record_ids") is not None:
+                    ids = payload.get("record_ids")
+                    if not isinstance(ids, list) or len(ids) > 5000:
+                        self._json(400, {"accepted": False, "error": "record_ids must be a list of at most 5000"})
+                        return
+                    deleted = archive.delete(record_ids=[str(x) for x in ids])
+                elif payload.get("before_ms") is not None:
+                    deleted = archive.delete(before_ms=int(payload["before_ms"]))
+                else:
+                    self._json(400, {"accepted": False, "error": "record_ids or before_ms required"})
+                    return
+                self._json(200, {"accepted": True, "deleted_local": deleted,
+                    "cloud_delete_queued": deleted if archive.cloud is not None else 0})
+                return
+
+            if path == "/api/command":
+                ack = hub.submit_payload(payload, payload.get("source") or "web")
+                self._json(200, ack.to_dict())
+                return
+
+            if path == "/api/sim":
+                if not hub.device.simulated:
+                    self._json(409, {"error": "device link is not a simulation"})
+                    return
+                field = payload.get("field")
+                try:
+                    hub.device.simulate(str(field), payload.get("value"))
+                except ProtocolError as error:
+                    self._json(400, {"error": error.reason.value, "detail": error.detail})
+                    return
+                hub.tick()
+                self._json(200, {"ok": True, "snapshot": hub.snapshot()})
+                return
+
+            if path == "/api/deadman":
+                ack = hub.deadman_stop(str(payload.get("source") or "web"))
+                self._json(200, ack.to_dict() if ack else {"accepted": False,
+                                                           "reason": "NO_HELD_MOTION"})
+                return
+
+            if path == "/api/voice/text":
+                if voice_service is None:
+                    self._json(503, {"accepted": False, "error": "voice service unavailable"})
+                    return
+                question = str(payload.get("text") or "").strip()
+                if not question or len(question) > 4000:
+                    self._json(400, {"accepted": False, "error": "text must be 1..4000 characters"})
+                    return
+                from .cloud_ai import AIProviderError
+                try:
+                    turn = voice_service.handle_text(question, caller_authenticated=True)
+                except AIProviderError as error:
+                    self._json(502, {"accepted": False, "error": str(error)})
+                    return
+                turn["ai_available"] = getattr(voice_service, "provider", None) is not None
+                if archive is not None:
+                    result = turn.get("command_result") or {}
+                    try:
+                        archive.store.record("ai.turn", {
+                            "input": question[:500],
+                            "reply": str(turn.get("reply") or "")[:500],
+                            "language": str(turn.get("language") or ""),
+                            "command_accepted": result.get("accepted") if isinstance(result, dict) else None,
+                            "command_reason": str(result.get("reason") or "") if isinstance(result, dict) else "",
+                        })
+                    except Exception:
+                        pass
+                self._json(200, turn)
+                return
+
+            if path == "/api/call":
+                if telephony is None or not telephony.status()["backend_available"]:
+                    self._json(503, {"accepted": False, "error": "telephony backend not configured"})
+                    return
+                number = str(payload.get("number") or "")
+                reason = str(payload.get("reason") or "operator_request")
+                from .telephony import CallSeverity
+                sev_name = str(payload.get("severity") or "warning").lower()
+                severity = CallSeverity.CRITICAL if sev_name == "critical" else \
+                    (CallSeverity.INFO if sev_name == "info" else CallSeverity.WARNING)
+                call = telephony.request_outgoing(number, reason, severity,
+                                                 event_id=str(payload.get("event_id") or ""))
+                if call is None:
+                    self._json(409, {"accepted": False, "reason": "rejected", "detail": "call not placed; check number, cooldown and call state"})
+                    return
+                self._json(200, {"accepted": True, "call_id": call.call_id, "number": call.number})
+                return
+
+            if path == "/api/call/answer":
+                if telephony is None or not telephony.status()["backend_available"]:
+                    self._json(503, {"accepted": False, "error": "telephony backend not configured"})
+                    return
+                ok = telephony.answer_incoming()
+                self._json(200, {"accepted": ok})
+                return
+
+            if path == "/api/call/verify":
+                if telephony is None or not telephony.status()["backend_available"]:
+                    self._json(503, {"accepted": False, "error": "telephony backend not configured"})
+                    return
+                pin = str(payload.get("pin") or "")
+                if not pin or len(pin) > 64:
+                    self._json(400, {"accepted": False, "error": "PIN must be 1..64 characters"})
+                    return
+                accepted, detail = telephony.verify_caller_pin(pin)
+                self._json(200 if accepted else 403, {"accepted": accepted, "detail": detail})
+                return
+
+            if path == "/api/call/hangup":
+                if telephony is None or not telephony.status()["backend_available"]:
+                    self._json(503, {"accepted": False, "error": "telephony backend not configured"})
+                    return
+                ok = telephony.hangup()
+                self._json(200 if ok else 409, {"accepted": ok})
+                return
+
+            self._json(404, {"error": "not found"})
+
+        # -- static and SSE --------------------------------------------------
+
+        def _send_static(self, path: Path, content_type: str) -> None:
+            try:
+                body = path.read_bytes()
+            except OSError:
+                self._json(404, {"error": "not found"})
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _stream_events(self, session_id: str) -> None:
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            revision = -1
+            try:
+                while sessions.csrf_token(session_id):
+                    revision, snapshot = hub.wait(revision, 1.0)
+                    chunk = "data: %s\n\n" % json.dumps(snapshot)
+                    self.wfile.write(chunk.encode())
+                    self.wfile.flush()
+            except (BrokenPipeError, ConnectionAbortedError, ConnectionResetError):
+                return
+
+        def _method_not_allowed(self):
+            if self.command == "HEAD":
+                self.send_response(405)
+                self.send_header("Allow", "GET, POST")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            self._json(
+                405, {"error": "method not allowed"},
+                headers={"Allow": "GET, POST"},
+            )
+
+        do_HEAD = _method_not_allowed
+        do_PUT = _method_not_allowed
+        do_PATCH = _method_not_allowed
+        do_DELETE = _method_not_allowed
+        do_OPTIONS = _method_not_allowed
+        do_TRACE = _method_not_allowed
+        do_CONNECT = _method_not_allowed
+
+    return Handler
+
+
+def build_device(args):
+    if args.serial:
+        from .console_link import ConsoleDevice
+
+        return ConsoleDevice(args.serial)
+    from .device import SimulatedDevice
+
+    return SimulatedDevice()
+
+
+def main(argv=None) -> int:
+    load_dotenv()
+    parser = argparse.ArgumentParser(description="VYRON-X AI dashboard")
+    parser.add_argument("--host", default="0.0.0.0")
+    parser.add_argument("--port", type=int, default=8080)
+    parser.add_argument("--serial", default="", help="serial port for the real firmware")
+    args = parser.parse_args(argv)
+
+    try:
+        token = load_token()
+    except ConfigError as error:
+        print("Refusing to start: %s" % error, file=sys.stderr)
+        print("Set a real token, for example:", file=sys.stderr)
+        print('  export VYRON_DASHBOARD_TOKEN="$(python3 -c '
+              '\'import secrets;print(secrets.token_urlsafe(24))\')"', file=sys.stderr)
+        return 2
+
+    hub = Hub(build_device(args))
+    hub.device.connect()
+
+    from .archive import ArchiveConfigError, ArchiveStore, ArchiveWorker, create_cloud_client
+    archive_store = ArchiveStore(
+        os.environ.get("VYRON_ARCHIVE_PATH") or
+        (Path(__file__).resolve().parents[1] / "data" / "vyron_archive.sqlite3")
+    )
+    try:
+        archive_cloud = create_cloud_client()
+    except ArchiveConfigError as error:
+        archive_cloud = None
+        print("Cloud archive sync disabled: %s" % error)
+    try:
+        archive_interval = float(os.environ.get("VYRON_ARCHIVE_TELEMETRY_INTERVAL_SECONDS", "5"))
+    except ValueError:
+        archive_interval = 5.0
+    archive_service = ArchiveWorker(
+        archive_store, archive_cloud,
+        telemetry_interval_s=max(1.0, min(archive_interval, 3600.0)),
+    )
+    archive_service.start(hub)
+
+    from .camera import CameraConfigError, CameraGateway
+    try:
+        camera = CameraGateway.from_env()
+    except (CameraConfigError, ValueError) as error:
+        camera = None
+        print("Camera disabled: %s" % type(error).__name__)
+
+    from .settings import SettingsStore
+    settings_store = SettingsStore()
+
+    from .media_sync import MediaSyncConfigError, create_media_sync_worker
+    media_directory = camera.media_dir if camera is not None else Path(
+        os.environ.get("VYRON_MEDIA_DIR") or "platform/data/media"
+    )
+    archive_database = Path(
+        os.environ.get("VYRON_ARCHIVE_PATH") or
+        (Path(__file__).resolve().parents[1] / "data" / "vyron_archive.sqlite3")
+    )
+    media_sync_worker = None
+    try:
+        media_sync_worker = create_media_sync_worker(
+            media_directory,
+            archive_database.with_name("vyron_media_sync.sqlite3"),
+            archive_store=archive_store,
+        )
+        media_sync_worker.start()
+    except MediaSyncConfigError as error:
+        print("Supabase media sync disabled: %s" % error)
+
+    telephony = build_telephony(hub)
+
+    from .voice import VoiceConversationService
+    from .cloud_ai import AIConfigError, create_provider
+    try:
+        ai_provider = create_provider()
+    except AIConfigError:
+        ai_provider = None
+        print("Cloud AI disabled: check provider settings and API key.")
+    voice_service = VoiceConversationService(provider=ai_provider, hub=hub)
+
+    whatsapp = None
+    try:
+        from .whatsapp import WhatsAppConfigError, WhatsAppIntegration, load_config
+        whatsapp_config = load_config()
+        if whatsapp_config is not None:
+            def whatsapp_reply(sender, text):
+                turn = voice_service.handle_text(text, caller_authenticated=True)
+                return str(turn.get("reply") or "VYRON-X received your message.")
+            whatsapp = WhatsAppIntegration(whatsapp_config, on_message=whatsapp_reply)
+            whatsapp.start()
+    except Exception as error:
+        print("WhatsApp integration disabled: %s" % type(error).__name__)
+
+    web_dir = Path(__file__).resolve().parent.parent / "web"
+    server = DashboardServer(
+        (args.host, args.port), hub, token, web_dir,
+        telephony=telephony, voice_service=voice_service,
+        whatsapp=whatsapp, archive=archive_service, camera=camera,
+        settings=settings_store, media_sync=media_sync_worker,
+    )
+
+    stop = threading.Event()
+    telegram_notifier = None
+    telegram_poll_thread = None
+    try:
+        from .telegram_bot import BotConfigError, TelegramNotifier, load_config, run_polling
+        telegram_token, telegram_chats = load_config()
+        telegram_notifier = TelegramNotifier(telegram_token, telegram_chats)
+        telegram_notifier.start()
+        telegram_poll_thread = threading.Thread(
+            target=run_polling,
+            args=(hub, telegram_token, telegram_chats),
+            kwargs={"stop_event": stop},
+            name="telegram-command-poller",
+            daemon=True,
+        )
+        telegram_poll_thread.start()
+        print("Telegram integration enabled for %d authorised chat(s)." % len(telegram_chats))
+    except Exception as error:
+        # Telegram is optional; missing credentials never prevent local control.
+        from .telegram_bot import BotConfigError
+        if isinstance(error, BotConfigError):
+            print("Telegram integration disabled: configure VYRON_TELEGRAM_TOKEN and VYRON_TELEGRAM_CHAT_IDS.")
+        else:
+            print("Telegram integration could not start: %s" % type(error).__name__)
+
+    from .emergency_calls import EmergencyCallEngine, EmergencyContact, EmergencyEvent, EmergencyPolicy, EmergencyType
+    from .telephony import CallSeverity
+    emergency_numbers = []
+    emergency_language = str(os.environ.get("VYRON_EMERGENCY_LANGUAGE", "bn"))[:12]
+    for raw_number in str(os.environ.get("VYRON_EMERGENCY_CONTACTS", "")).split(","):
+        number = raw_number.strip()
+        if re.fullmatch(r"\\+[1-9][0-9]{7,14}", number):
+            emergency_numbers.append(EmergencyContact(
+                number=number, language=emergency_language,
+                priority=len(emergency_numbers),
+            ))
+    emergency_policy = EmergencyPolicy(
+        contacts=emergency_numbers,
+        retry_interval_ms=30000,
+        cooldown_ms=300000,
+        sms_fallback=False,
+    )
+    emergency_engine = EmergencyCallEngine(telephony, emergency_policy)
+    emergency_calls_requested = os.environ.get("VYRON_ENABLE_EMERGENCY_CALLS", "false").strip().lower() in ("1", "true", "yes")
+    emergency_calls_enabled = False
+    if emergency_calls_requested:
+        print("Automatic emergency calls suppressed: no verified SIM800L audio gateway is installed.")
+    previous_alerts: set[str] = set()
+
+    def poll() -> None:
+        while not stop.wait(0.25):
+            hub.tick()
+            try:
+                backend = telephony.backend
+                pop_ring = getattr(backend, "pop_ringing_event", None)
+                if callable(pop_ring):
+                    while True:
+                        caller_number = pop_ring()
+                        if caller_number is None:
+                            break
+                        telephony.on_ring(caller_number)
+                telephony.update()
+                emergency_engine.update()
+
+                telemetry = hub.telemetry()
+                current_alerts: set[str] = set()
+                if any(telemetry.flame):
+                    current_alerts.add("fire_possible")
+                if telemetry.gas:
+                    current_alerts.add("gas")
+                if telemetry.estop:
+                    current_alerts.add("estop")
+                if telemetry.battery_valid and telemetry.battery_v < 10.5:
+                    current_alerts.add("low_battery")
+                if telemetry.faults:
+                    current_alerts.add("hardware_fault")
+
+                alert_details = {
+                    "fire_possible": (
+                        "VYRON-X WARNING: flame sensor(s) are active. This is a sensor warning, "
+                        "not a verified fire-class diagnosis. Pump remains OFF."
+                    ),
+                    "gas": "VYRON-X WARNING: gas/smoke sensor active. Keep clear and inspect the area.",
+                    "estop": "VYRON-X SAFETY ALERT: emergency-stop latch is active.",
+                    "low_battery": "VYRON-X WARNING: battery voltage is critically low.",
+                    "hardware_fault": "VYRON-X FAULT ALERT: the device reports one or more fault bits.",
+                }
+                emergency_types = {
+                    "fire_possible": EmergencyType.FIRE_POSSIBLE,
+                    "gas": EmergencyType.GAS,
+                    "estop": EmergencyType.ESTOP,
+                    "low_battery": EmergencyType.LOW_BATTERY,
+                    "hardware_fault": EmergencyType.HARDWARE_FAULT,
+                }
+                for flag in current_alerts - previous_alerts:
+                    message = alert_details[flag]
+                    if telegram_notifier is not None:
+                        telegram_notifier.notify(message)
+                    if whatsapp is not None:
+                        whatsapp.notify(message)
+                    if emergency_calls_enabled and emergency_numbers:
+                        event = EmergencyEvent(
+                            event_id="%s-%d" % (flag, int(time.time() * 1000)),
+                            event_type=emergency_types[flag],
+                            severity=CallSeverity.CRITICAL if flag in ("fire_possible", "gas", "estop") else CallSeverity.WARNING,
+                            telemetry=telemetry,
+                            timestamp_ms=int(time.time() * 1000),
+                            detail=message,
+                        )
+                        emergency_engine.trigger(event)
+                previous_alerts = current_alerts
+            except Exception as error:
+                print("background integration error: %s" % type(error).__name__, file=sys.stderr)
+
+    threading.Thread(target=poll, name="hub-poll", daemon=True).start()
+
+    print("VYRON-X AI dashboard on http://%s:%d  (device link: %s)"
+          % (args.host, args.port, hub.device.name))
+    if hub.device.simulated:
+        print("WARNING: device link is SIMULATION. No hardware is connected.")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        stop.set()
+        if telegram_notifier is not None:
+            telegram_notifier.close()
+        if whatsapp is not None:
+            whatsapp.close()
+        if camera is not None:
+            camera.close()
+        if media_sync_worker is not None:
+            media_sync_worker.close()
+        archive_service.close()
+        hub.device.close()
+        server.server_close()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
