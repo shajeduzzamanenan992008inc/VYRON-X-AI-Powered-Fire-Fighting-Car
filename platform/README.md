@@ -138,10 +138,13 @@ SSE/JSON-RPC at `GET` and `POST /api/mcp`.
 The MCP endpoint implements the `2024-11-05` initialize/tools-list/tools-call
 flow and legacy SSE transport. The server-sent stream advertises the POST
 endpoint and delivers JSON-RPC responses as SSE `message` events. It exposes
-four real tools: telemetry, a typed command tool, a read-only text voice query,
-and camera status. Strict input/output schemas, structured tool results,
-session-bound duplicate request tracking, rate limits and tool audit activity
-are enforced. It shares the dashboard's short-lived session cookie and
+up to nine tools backed by implemented services: vehicle status/health, five
+read-only sensor views, typed command submission, a read-only text voice query,
+and camera status. Voice and camera tools are registered only when their
+services exist.
+Strict input/output schemas, structured tool results, session-bound duplicate
+request tracking, rate limits and tool audit activity are enforced. It shares
+the dashboard's short-lived session cookie and
 same-origin CSRF checks; every vehicle command still passes through `Hub` and
 `SafetyGate`. The voice tool cannot authorize commands, and camera status omits
 source URLs and credentials. An official Python MCP SDK smoke test verified
@@ -167,8 +170,9 @@ bash ./run_tests.sh      # standard-library unittest suite
 
 The HTTP tests start a real `DashboardServer` on an ephemeral port and use
 `http.client`, so routing, session authentication, CSRF, SSE tickets and the
-command path are exercised. The Phase 8 integration run passed all 236 platform tests. The firmware host
-suite passed 270 checks, including audio simulator/interface tests; no board
+command path are exercised. The Phase 8 integration run passed all 241 platform
+tests, including capability-aware sensor-tool coverage. The firmware host
+suite passed 284 checks, including mock audio device/interface tests; no board
 build or physical hardware was verified.
 
 ## Files

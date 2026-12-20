@@ -196,8 +196,8 @@ Read [docs/SAFETY.md](VYRON_X_Fire_Fighting_Car/docs/SAFETY.md).
 ## Verification
 
 - Platform tests: `cd platform; python -m unittest discover -s tests -q`
-  → 236 passed in the Phase 8 integration environment.
-- Firmware host logic/audio-simulator tests: 270 checks passed with the host
+  → 241 passed in the Phase 8 integration environment.
+- Firmware host logic/audio-simulator tests: 284 checks passed with the host
   compiler. This does not verify physical audio or board-specific drivers.
 - The official Python MCP client completed initialize, tool discovery and a
   structured status call over the authenticated SSE transport.

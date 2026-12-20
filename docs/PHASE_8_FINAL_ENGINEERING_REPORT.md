@@ -11,7 +11,8 @@ not changed by this work.
 | Initial audited remote `main` | `0d4e41367400284e1d5325a3289f1ccd37b456647b3eb76504bb077bb12462cb` | Parentless SHA-256 root at the beginning of Phase 8 |
 | Latest remote `main` / integration base | `6089c50ec87c5eb03974defa2c19ecc120c704aa730fbc7698b88e5691afdf5d` | Normal child of the initial root; adds `LICENSE` and README licensing terms |
 | Phase 7 commit / recovery ref | `6e1b311913b96f7d84f61254548629b6cb7994262948b51171b2d49d8590a9fb` | Preserved on `recovery/phase7-6e1b311` |
-| Phase 8 implementation commit | `23dbd59d1d45ea593c79078bed324fc7e50c554e9436e1141eac9c653b37ca63` | Rebased locally onto latest remote `main` |
+| Initial Phase 8 integration commit | `23dbd59d1d45ea593c79078bed324fc7e50c554e9436e1141eac9c653b37ca63` | Rebased locally onto latest remote `main` |
+| Latest Phase 8 implementation commit | `e823ed853fab2472a69f97623d4e9b2074f69adcba5c83c7f355b85bc0213568` | Adds telemetry tools, per-tool rate limits, conditional optional-tool registration and audio-device mock coverage |
 
 `0d4e413…` and Phase 7 have no common ancestor; the later `6089c50…` commit
 inherits that same root and therefore does not resolve the historical
@@ -45,16 +46,22 @@ details are in [`PHASE_8_CI_FAILURE_ANALYSIS.md`](PHASE_8_CI_FAILURE_ANALYSIS.md
 - Added authenticated session-bound streams, CSRF/origin enforcement,
   bounded event queues, one stream per session and explicit disconnected/full
   stream errors.
+- Applied per-tool read and voice-query limits, retained the stricter
+  non-safe control limit, and audited tool input/policy rejections.
 - Fixed the command tool's root JSON Schema and added structured tool results
   required by MCP clients with declared output schemas.
 - Retained strict JSON-RPC validation, initialization lifecycle, duplicate
   request and command replay protection, bounded caches, control rate limits,
   audit activity, and Hub/SafetyGate authorization.
-- Kept the registry limited to four implemented tools: vehicle status,
-  typed command submission, read-only text voice query, and safe camera
-  status. No placeholder actuator or sensor tools were advertised.
+- Expanded the registry to up to nine tools: vehicle status and health, five
+  read-only sensor views backed by existing telemetry, typed command
+  submission, read-only text voice query and safe camera status. Optional voice
+  and camera tools are omitted when their services are unavailable. No
+  placeholder actuator or sensor tools are advertised.
 - The official Python MCP SDK completed authenticated initialize, tool
-  discovery, and a structured status call using protocol `2024-11-05`.
+  discovery, and structured status/health/sensor calls using protocol
+  `2024-11-05`; it confirmed unavailable optional voice/camera tools are not
+  advertised and validated a structured safe STOP acknowledgement.
 
 ### Audio and voice
 
@@ -62,7 +69,8 @@ details are in [`PHASE_8_CI_FAILURE_ANALYSIS.md`](PHASE_8_CI_FAILURE_ANALYSIS.md
   buffer, equal-rate PCM downmix, energy VAD and fail-closed session state.
 - Added host coverage for buffer overflow, PCM conversion/rate mismatch,
   VAD transitions, unavailable input/output, codec requirements, cancellation,
-  device errors and network loss.
+  device errors and network loss, plus a mock `AudioDevice` capture/playback
+  lifecycle. These are mocks, not physical hardware tests.
 - Provider failures and missing/malformed/empty STT, TTS and language
   responses now surface explicitly; tested provider failover remains
   available where configured.
@@ -122,9 +130,9 @@ excluded from the Phase 8 commit.
 
 | Check | Result |
 |---|---|
-| Full Python platform suite | **236 passed** |
-| Firmware host and audio simulator | **270 checks passed, 0 failures** (direct `g++` host build) |
-| Official MCP SDK | **Passed** initialize, list tools, structured status call |
+| Full Python platform suite | **241 passed** |
+| Firmware host and audio simulator | **284 checks passed, 0 failures** (direct `g++` host build) |
+| Official MCP SDK | **Passed** initialize, list tools, structured health/sensor reads and safe STOP acknowledgement |
 | Dashboard JavaScript | `node --check` passed |
 | Diff whitespace | `git diff --check` passed |
 | Git object integrity | `git fsck --full --no-reflogs` passed before implementation and after the reconciliation recheck |
@@ -147,7 +155,7 @@ reconciliation, owner direction on canonical history beyond the preserved
 branches, exact ESP32-S3 audio hardware identification and physical validation,
 unverified board builds, and live service/provider verification.
 
-This report is committed as a documentation follow-up to the implementation
-commit above. The exact branch-tip SHA after that report commit is recorded by
-`git rev-parse HEAD` in the delivery state; the implementation commit SHA above
-identifies the verified Phase 8 code changes.
+This report is a documentation follow-up to the latest implementation commit
+above. The exact branch-tip SHA after the report is committed is provided in
+the delivery state; the implementation commit SHA above identifies the final
+verified Phase 8 code changes.

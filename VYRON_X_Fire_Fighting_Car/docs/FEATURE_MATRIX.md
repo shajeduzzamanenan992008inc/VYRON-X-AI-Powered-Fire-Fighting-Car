@@ -77,7 +77,7 @@ Statuses used: **IMPLEMENTED**, **INTEGRATED**, **AUTOMATED_TESTED**, **HARDWARE
 | AUTONOMOUS drive mode | BLOCKED, NOT_IMPLEMENTED | Refused by platform `SafetyGate` and firmware with `NOT_IMPLEMENTED` / `AUTONOMOUS_NOT_IMPLEMENTED` |
 | Nozzle angle control | INTEGRATED, AUTOMATED_TESTED | `NOZZLE_SET` bounded 50..110; `NozzleServo::setAngle` holds commanded angle; host + console tests. Hardware not verified |
 | Fire detection and suppression safety | IMPLEMENTED, AUTOMATED_TESTED | Flame debounce/confirmation/stuck detection, gas alarm, pump runtime/cooldown/tank limits; automatic water discharge intentionally blocked without fire-class validation |
-| XiaoZhi-compatible MCP adapter | INTEGRATED, AUTOMATED_TESTED | MCP 2024-11-05 `initialize`, `tools/list` and `tools/call` expose only four implemented services. Authenticated legacy SSE transport and JSON-RPC response delivery verified with the official Python SDK; strict schemas, structured results, replay/rate controls and Hub/SafetyGate authority. XiaoZhi firmware/WebSocket/Opus codec and hardware are not integrated or verified |
+| XiaoZhi-compatible MCP adapter | INTEGRATED, AUTOMATED_TESTED | MCP 2024-11-05 `initialize`, `tools/list` and `tools/call` expose up to nine real services, including telemetry-derived health/sensor reads; optional voice/camera tools are filtered by service availability. Authenticated legacy SSE transport and structured response delivery verified with the official Python SDK; strict schemas, replay/rate controls and Hub/SafetyGate authority. XiaoZhi firmware/WebSocket/Opus codec and hardware are not integrated or verified |
 | AI text, telemetry context, multilingual intent | INTEGRATED, AUTOMATED_TESTED | OpenAI/Gemini provider, Gemini-first automatic text/vision fallback, Bengali/English keywords, language detection, safety-gated commands; fallback and failures tested with fake transports, live provider calls not verified |
 | Browser speech-to-text, camera vision advisory | INTEGRATED, AUTOMATED_TESTED | One-shot browser recording with OpenAI STT and advisory-only image analysis; live API keys and camera hardware not verified. No embedded microphone, streaming voice session, wake word, speech-provider failover, or broad language coverage is established |
 | Camera preview/recording and recordings lifecycle | IMPLEMENTED, AUTOMATED_TESTED | FFmpeg gateway, authenticated frame/media, delete via media sync; no physical camera verification |
@@ -128,7 +128,7 @@ or offline speech capabilities and therefore do not earn feature-score points.
 CI run #63 was blocked by GitHub billing admission before a runner started; it
 is reported separately and is not included in the feature score.
 
-In the Phase 8 integration environment, all 236 platform tests and 270 firmware
+In the Phase 8 integration environment, all 241 platform tests and 284 firmware
 host checks passed. The official MCP Python SDK completed an authenticated
 2024-11-05 initialize/list/call round trip. ESP32-S3 and the other board builds
 were not rerun; no physical hardware or live speech/AI credentials were
