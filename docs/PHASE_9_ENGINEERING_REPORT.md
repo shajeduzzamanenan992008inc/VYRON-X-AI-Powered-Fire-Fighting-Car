@@ -123,13 +123,16 @@ toolchain versions and exact memory figures are in
 
 ## CI
 
-GitHub Actions run
+GitHub Actions runs
 [50645500538](https://github.com/shajeduzzamanenan992008inc/VYRON-X-AI-Powered-Fire-Fighting-Car/actions/runs/50645500538)
-failed all seven jobs before any steps were recorded. Its account-level cause
-was not independently exposed by the run metadata. Earlier run #63 was
-explicitly blocked by billing/spending admission before runner startup.
-Neither CI admission result is counted as a software test failure or as
-feature-completion evidence.
+and
+[50661179725](https://github.com/shajeduzzamanenan992008inc/VYRON-X-AI-Powered-Fire-Fighting-Car/actions/runs/50661179725)
+failed all eight jobs before any steps were recorded. Their account-level
+cause was not independently exposed by the run metadata. Earlier run #63 was
+explicitly blocked by billing/spending admission before runner startup; the
+same admission issue is plausible but not confirmed for these two runs. These
+CI results are not counted as software test failures or feature-completion
+evidence.
 
 ## Dependency-aware remaining-work plan
 
