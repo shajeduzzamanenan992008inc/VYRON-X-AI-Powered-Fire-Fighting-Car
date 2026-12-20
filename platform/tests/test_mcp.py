@@ -61,9 +61,13 @@ class McpServiceTest(unittest.TestCase):
             {tool["name"] for tool in tools},
             {
                 "vehicle.get_status",
+                "vehicle.get_health",
+                "sensors.get_all",
+                "sensors.get_flame_status",
+                "sensors.get_distance",
+                "sensors.get_battery_status",
                 "vehicle.submit_command",
                 "vehicle.voice_query",
-                "vehicle.camera_status",
             },
         )
         command = next(tool for tool in tools if tool["name"] == "vehicle.submit_command")
@@ -71,6 +75,20 @@ class McpServiceTest(unittest.TestCase):
         self.assertIn("oneOf", command["inputSchema"])
         self.assertIn("outputSchema", command)
         self.assertEqual(command["_meta"]["vyron-x/safety"], "Hub/SafetyGate-required")
+
+    def test_optional_tools_only_register_when_the_service_exists(self):
+        names = set(self.service.status()["tools"])
+        self.assertIn("vehicle.voice_query", names)
+        self.assertNotIn("vehicle.camera_status", names)
+
+        class Camera:
+            def status(self):
+                return {"configured": False}
+
+        camera_service = McpService(self.hub, camera=Camera())
+        camera_names = set(camera_service.status()["tools"])
+        self.assertNotIn("vehicle.voice_query", camera_names)
+        self.assertIn("vehicle.camera_status", camera_names)
 
     def test_tool_output_includes_schema_validated_structured_content(self):
         result = self.call_tool("vehicle.get_status")
@@ -80,6 +98,66 @@ class McpServiceTest(unittest.TestCase):
             structured,
         )
         self.assertEqual(structured["device_link"], "simulated")
+
+    def test_sensor_tools_report_live_values_and_validity(self):
+        self.device.simulate("flame", [True, False, True])
+        self.device.simulate("gas", True)
+        self.device.simulate("battery_v", 11.7)
+        self.device.simulate("distance_cm", 37)
+        self.device.simulate("distance_valid", True)
+
+        health = self.call_tool("vehicle.get_health", request_id=121)["structuredContent"]
+        self.assertTrue(health["connected"])
+        self.assertEqual(health["state"], self.device.telemetry().state)
+
+        sensors = self.call_tool("sensors.get_all", request_id=122)["structuredContent"]
+        self.assertEqual(sensors["flame"], [True, False, True])
+        self.assertTrue(sensors["gas"])
+        self.assertTrue(sensors["battery_valid"])
+        self.assertEqual(sensors["battery_v"], 11.7)
+        self.assertTrue(sensors["distance_valid"])
+        self.assertEqual(sensors["distance_cm"], 37)
+        self.assertTrue(sensors["connected"])
+        self.assertTrue(sensors["simulated"])
+
+        flame = self.call_tool("sensors.get_flame_status", request_id=123)["structuredContent"]
+        self.assertTrue(flame["detected"])
+        self.assertFalse(flame["fault_suspected"])
+        distance = self.call_tool("sensors.get_distance", request_id=124)["structuredContent"]
+        self.assertEqual(
+            distance, {"distance_cm": 37, "valid": True, "connected": True}
+        )
+        battery = self.call_tool("sensors.get_battery_status", request_id=125)["structuredContent"]
+        self.assertEqual(battery["battery_v"], 11.7)
+        self.assertTrue(battery["valid"])
+        self.assertTrue(battery["connected"])
+
+    def test_sensor_tools_reject_arguments(self):
+        result = request(self.service, "tools/call", {
+            "name": "sensors.get_distance",
+            "arguments": {"units": "feet"},
+        }, request_id=4)
+        self.assertEqual(result["error"]["code"], -32602)
+        activity = self.service.recent_activity()[-1]
+        self.assertEqual(activity["outcome"], "rejected")
+        self.assertEqual(activity["tool"], "sensors.get_distance")
+
+    def test_read_tool_calls_are_rate_limited_and_audited(self):
+        from unittest.mock import patch
+        from vyron import mcp as mcp_module
+
+        with patch.object(mcp_module, "READ_CALLS_PER_WINDOW", 1):
+            first = request(self.service, "tools/call", {
+                "name": "vehicle.get_status",
+            }, request_id=141)
+            limited = request(self.service, "tools/call", {
+                "name": "vehicle.get_status",
+            }, request_id=142)
+        self.assertIn("result", first)
+        self.assertEqual(limited["error"]["code"], -32005)
+        activity = self.service.recent_activity()[-1]
+        self.assertEqual(activity["outcome"], "rejected")
+        self.assertEqual(activity["detail"], "Tool rate limit exceeded")
 
     def test_command_tool_uses_hub_safety_gate(self):
         result = self.call_tool("vehicle.submit_command", {
@@ -91,6 +169,17 @@ class McpServiceTest(unittest.TestCase):
         self.assertFalse(ack["accepted"])
         self.assertEqual(ack["source"], "mcp")
         self.assertEqual(self.device.telemetry().pump, False)
+
+    def test_safe_control_call_returns_a_structured_hub_ack(self):
+        result = self.call_tool("vehicle.submit_command", {
+            "type": "motion.stop",
+            "command_id": "mcp-safe-stop-1",
+        }, request_id=131)
+        self.assertFalse(result["isError"])
+        ack = result["structuredContent"]
+        self.assertTrue(ack["accepted"])
+        self.assertEqual(ack["source"], "mcp")
+        self.assertEqual(ack["command_id"], "mcp-safe-stop-1")
 
     def test_command_tool_rejects_extra_arguments(self):
         result = request(self.service, "tools/call", {

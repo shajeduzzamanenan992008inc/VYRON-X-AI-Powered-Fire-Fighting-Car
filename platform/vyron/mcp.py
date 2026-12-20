@@ -18,6 +18,8 @@ REPLAY_CACHE_LIMIT = 8192
 LIFECYCLE_CACHE_LIMIT = 1024
 CONTROL_WINDOW_SECONDS = 60
 CONTROL_CALLS_PER_WINDOW = 30
+READ_CALLS_PER_WINDOW = 120
+VOICE_QUERY_CALLS_PER_WINDOW = 10
 COMMAND_ID_PATTERN = r"^[A-Za-z0-9._:-]{1,64}$"
 _COMMAND_ID = re.compile(COMMAND_ID_PATTERN)
 
@@ -97,6 +99,19 @@ _ACK_OUTPUT_SCHEMA = {
     "additionalProperties": False,
 }
 
+_HEALTH_OUTPUT_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "state": {"type": "string"},
+        "connected": {"type": "boolean"},
+        "critical": {"type": "boolean"},
+        "fault_names": {"type": "array", "items": {"type": "string"}},
+        "uptime_ms": {"type": "integer"},
+    },
+    "required": ["state", "connected", "critical", "fault_names", "uptime_ms"],
+    "additionalProperties": False,
+}
+
 _TOOLS = (
     {
         "name": "vehicle.get_status",
@@ -116,6 +131,103 @@ _TOOLS = (
                 "revision", "server_ms", "telemetry", "safety",
                 "device_link", "last_event_seq",
             ],
+            "additionalProperties": False,
+        },
+        "annotations": {"readOnlyHint": True, "destructiveHint": False},
+        "_meta": {"vyron-x/authorization": "authenticated-dashboard-session"},
+    },
+    {
+        "name": "vehicle.get_health",
+        "description": "Read connection, state, critical-fault and uptime telemetry.",
+        "inputSchema": _EMPTY_SCHEMA,
+        "outputSchema": _HEALTH_OUTPUT_SCHEMA,
+        "annotations": {"readOnlyHint": True, "destructiveHint": False},
+        "_meta": {"vyron-x/authorization": "authenticated-dashboard-session"},
+    },
+    {
+        "name": "sensors.get_all",
+        "description": "Read current sensor telemetry and the firmware validity flags.",
+        "inputSchema": _EMPTY_SCHEMA,
+        "outputSchema": {
+            "type": "object",
+            "properties": {
+                "flame": {
+                    "type": "array", "items": {"type": "boolean"},
+                    "minItems": 3, "maxItems": 3,
+                },
+                "gas": {"type": "boolean"},
+                "fire_class": {"type": "string"},
+                "battery_v": {"type": "number"},
+                "battery_valid": {"type": "boolean"},
+                "tank_valid": {"type": "boolean"},
+                "tank_low": {"type": "boolean"},
+                "distance_cm": {"type": "integer"},
+                "distance_valid": {"type": "boolean"},
+                "temperature_c": {"type": "number"},
+                "connected": {"type": "boolean"},
+                "simulated": {"type": "boolean"},
+            },
+            "required": [
+                "flame", "gas", "fire_class", "battery_v", "battery_valid",
+                "tank_valid", "tank_low", "distance_cm", "distance_valid",
+                "temperature_c", "connected", "simulated",
+            ],
+            "additionalProperties": False,
+        },
+        "annotations": {"readOnlyHint": True, "destructiveHint": False},
+        "_meta": {"vyron-x/authorization": "authenticated-dashboard-session"},
+    },
+    {
+        "name": "sensors.get_flame_status",
+        "description": "Read the three flame input values and sensor-suspect fault state.",
+        "inputSchema": _EMPTY_SCHEMA,
+        "outputSchema": {
+            "type": "object",
+            "properties": {
+                "sensors": {
+                    "type": "array", "items": {"type": "boolean"},
+                    "minItems": 3, "maxItems": 3,
+                },
+                "detected": {"type": "boolean"},
+                "fault_suspected": {"type": "boolean"},
+                "connected": {"type": "boolean"},
+            },
+            "required": ["sensors", "detected", "fault_suspected", "connected"],
+            "additionalProperties": False,
+        },
+        "annotations": {"readOnlyHint": True, "destructiveHint": False},
+        "_meta": {"vyron-x/authorization": "authenticated-dashboard-session"},
+    },
+    {
+        "name": "sensors.get_distance",
+        "description": "Read ultrasonic distance and its telemetry validity flag.",
+        "inputSchema": _EMPTY_SCHEMA,
+        "outputSchema": {
+            "type": "object",
+            "properties": {
+                "distance_cm": {"type": "integer"},
+                "valid": {"type": "boolean"},
+                "connected": {"type": "boolean"},
+            },
+            "required": ["distance_cm", "valid", "connected"],
+            "additionalProperties": False,
+        },
+        "annotations": {"readOnlyHint": True, "destructiveHint": False},
+        "_meta": {"vyron-x/authorization": "authenticated-dashboard-session"},
+    },
+    {
+        "name": "sensors.get_battery_status",
+        "description": "Read battery voltage, validity and the firmware low-battery fault.",
+        "inputSchema": _EMPTY_SCHEMA,
+        "outputSchema": {
+            "type": "object",
+            "properties": {
+                "battery_v": {"type": "number"},
+                "valid": {"type": "boolean"},
+                "low_fault": {"type": "boolean"},
+                "connected": {"type": "boolean"},
+            },
+            "required": ["battery_v", "valid", "low_fault", "connected"],
             "additionalProperties": False,
         },
         "annotations": {"readOnlyHint": True, "destructiveHint": False},
@@ -201,6 +313,7 @@ class McpService:
         self._request_ids: OrderedDict[tuple[str, str], float] = OrderedDict()
         self._command_ids: OrderedDict[tuple[str, str], float] = OrderedDict()
         self._control_calls: dict[str, deque[float]] = {}
+        self._tool_calls: dict[tuple[str, str], deque[float]] = {}
         self._audit = deque(maxlen=256)
 
     def handle(self, body: bytes, session_id: str = "test-session") -> dict | None:
@@ -252,7 +365,7 @@ class McpService:
         if method == "tools/list":
             if set(params) - {"cursor", "_meta"} or params.get("cursor") not in (None, ""):
                 return self._error(request_id, -32602, "Invalid cursor")
-            return self._result(request_id, {"tools": list(_TOOLS)})
+            return self._result(request_id, {"tools": self._registered_tools()})
         if method == "tools/call":
             return self._call_tool(session_id, request_id, params)
         return self._error(request_id, -32601, "Method not found")
@@ -338,6 +451,11 @@ class McpService:
                 calls.popleft()
             if not calls:
                 self._control_calls.pop(session, None)
+        for key, calls in list(self._tool_calls.items()):
+            while calls and calls[0] <= now - CONTROL_WINDOW_SECONDS:
+                calls.popleft()
+            if not calls:
+                self._tool_calls.pop(key, None)
 
     def _reserve_request(self, session_id: str, request_id) -> str | None:
         key = (session_id, self._request_key(request_id))
@@ -386,6 +504,22 @@ class McpService:
             calls.append(now)
             return True
 
+    def _allow_tool_call(self, session_id: str, name: str) -> bool:
+        limit = (
+            VOICE_QUERY_CALLS_PER_WINDOW
+            if name == "vehicle.voice_query"
+            else READ_CALLS_PER_WINDOW
+        )
+        key = (session_id, name)
+        now = self._clock()
+        with self._lock:
+            self._prune_locked()
+            calls = self._tool_calls.setdefault(key, deque())
+            if len(calls) >= limit:
+                return False
+            calls.append(now)
+            return True
+
     def _audit_tool(
         self, session_id: str, name: str, outcome: str, detail: str = ""
     ) -> None:
@@ -399,6 +533,13 @@ class McpService:
                 "detail": detail[:160],
             })
 
+    def _tool_error(
+        self, session_id: str, request_id, name: str, message: str,
+        code: int = -32602,
+    ) -> dict:
+        self._audit_tool(session_id, name, "rejected", message)
+        return self._error(request_id, code, message)
+
     def recent_activity(self) -> list[dict]:
         with self._lock:
             return [dict(entry) for entry in self._audit]
@@ -406,23 +547,97 @@ class McpService:
     def status(self) -> dict:
         return {
             "protocol_version": PROTOCOL_VERSION,
-            "tools": [tool["name"] for tool in _TOOLS],
+            "tools": [tool["name"] for tool in self._registered_tools()],
             "recent_activity": self.recent_activity(),
         }
+
+    def _registered_tools(self) -> list[dict]:
+        return [
+            tool for tool in _TOOLS
+            if (tool["name"] != "vehicle.voice_query" or self.voice_service is not None)
+            and (tool["name"] != "vehicle.camera_status" or self.camera is not None)
+        ]
 
     def _call_tool(self, session_id: str, request_id, params: dict) -> dict:
         name = params.get("name")
         arguments = params.get("arguments", {})
-        if (set(params) - {"name", "arguments", "_meta"} or
-                not isinstance(name, str) or not isinstance(arguments, dict)):
+        if not isinstance(name, str):
             return self._error(request_id, -32602, "Invalid tool name or arguments")
+        if name not in {tool["name"] for tool in self._registered_tools()}:
+            return self._tool_error(
+                session_id, request_id, name, "Unknown tool: " + name
+            )
+        if (set(params) - {"name", "arguments", "_meta"} or
+                not isinstance(arguments, dict)):
+            return self._tool_error(
+                session_id, request_id, name, "Invalid tool name or arguments"
+            )
+        if (name != "vehicle.submit_command" and
+                not self._allow_tool_call(session_id, name)):
+            return self._tool_error(
+                session_id, request_id, name, "Tool rate limit exceeded", -32005
+            )
 
         if name == "vehicle.get_status":
             if arguments:
-                return self._error(request_id, -32602, "This tool takes no arguments")
+                return self._tool_error(
+                    session_id, request_id, name, "This tool takes no arguments"
+                )
             snapshot = self.hub.snapshot()
             self._audit_tool(session_id, name, "read")
             return self._tool_result(request_id, snapshot)
+
+        if name in {
+            "vehicle.get_health",
+            "sensors.get_all",
+            "sensors.get_flame_status",
+            "sensors.get_distance",
+            "sensors.get_battery_status",
+        }:
+            if arguments:
+                return self._tool_error(
+                    session_id, request_id, name, "This tool takes no arguments"
+                )
+            telemetry = self.hub.telemetry().to_dict()
+            fault_names = telemetry["fault_names"]
+            if name == "vehicle.get_health":
+                read_only_values = {
+                    "state": telemetry["state"],
+                    "connected": telemetry["connected"],
+                    "critical": telemetry["critical"],
+                    "fault_names": fault_names,
+                    "uptime_ms": telemetry["uptime_ms"],
+                }
+            elif name == "sensors.get_all":
+                read_only_values = {
+                    key: telemetry[key] for key in (
+                        "flame", "gas", "fire_class", "battery_v", "battery_valid",
+                        "tank_valid", "tank_low", "distance_cm", "distance_valid",
+                        "temperature_c", "connected", "simulated",
+                    )
+                }
+            elif name == "sensors.get_flame_status":
+                read_only_values = {
+                    "sensors": telemetry["flame"],
+                    "detected": any(telemetry["flame"]),
+                    "fault_suspected": "SENSOR_SUSPECT" in fault_names,
+                    "connected": telemetry["connected"],
+                }
+            elif name == "sensors.get_distance":
+                read_only_values = {
+                    "distance_cm": telemetry["distance_cm"],
+                    "valid": telemetry["distance_valid"],
+                    "connected": telemetry["connected"],
+                }
+            else:
+                read_only_values = {
+                    "battery_v": telemetry["battery_v"],
+                    "valid": telemetry["battery_valid"],
+                    "low_fault": "BATTERY_LOW" in fault_names,
+                    "connected": telemetry["connected"],
+                }
+            self._audit_tool(session_id, name, "read")
+            return self._tool_result(request_id, read_only_values)
 
         if name == "vehicle.submit_command":
             command_type_raw = arguments.get("type")
@@ -433,11 +648,15 @@ class McpService:
                     not isinstance(command_args, dict) or
                     not isinstance(command_id, str) or
                     not _COMMAND_ID.fullmatch(command_id)):
-                return self._error(request_id, -32602, "Invalid command arguments")
+                return self._tool_error(
+                    session_id, request_id, name, "Invalid command arguments"
+                )
             try:
                 command_type = CommandType(command_type_raw)
             except ValueError:
-                return self._error(request_id, -32602, "Unknown command type")
+                return self._tool_error(
+                    session_id, request_id, name, "Unknown command type"
+                )
 
             if not self._reserve_command(session_id, command_id):
                 result = {
@@ -475,11 +694,13 @@ class McpService:
             text = arguments.get("text")
             if (set(arguments) != {"text"} or not isinstance(text, str) or
                     not text.strip() or len(text) > 4000):
-                return self._error(request_id, -32602, "text must be 1..4000 characters")
+                return self._tool_error(
+                    session_id, request_id, name,
+                    "text must be 1..4000 characters",
+                )
             if self.voice_service is None:
-                self._audit_tool(session_id, name, "unavailable")
-                return self._tool_result(
-                    request_id, "Voice service is unavailable.", is_error=True
+                return self._tool_error(
+                    session_id, request_id, name, "Unknown tool: " + name
                 )
             from .cloud_ai import AIProviderError
             try:
@@ -495,11 +716,12 @@ class McpService:
 
         if name == "vehicle.camera_status":
             if arguments:
-                return self._error(request_id, -32602, "This tool takes no arguments")
+                return self._tool_error(
+                    session_id, request_id, name, "This tool takes no arguments"
+                )
             if self.camera is None:
-                self._audit_tool(session_id, name, "unavailable")
-                return self._tool_result(
-                    request_id, {"configured": False}, is_error=False
+                return self._tool_error(
+                    session_id, request_id, name, "Unknown tool: " + name
                 )
             status = self.camera.status()
             visible_keys = {
