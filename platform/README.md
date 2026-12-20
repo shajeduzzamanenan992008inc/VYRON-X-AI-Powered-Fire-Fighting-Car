@@ -154,6 +154,10 @@ from embedded audio. The firmware's `src/audio/AudioSubsystem` currently
 provides host-tested PCM buffering/downmix, energy VAD and fail-closed session
 foundations only. There are no selected ESP32-S3 audio pins, board driver,
 codec, wake-word model, Opus pipeline or verified physical capture/playback.
+Browser voice is a one-shot recorded clip sent to the STT endpoint, not a
+real-time streaming conversation. It does not yet provide an interruptible
+embedded session, local speech fallback, or a tested STT/TTS provider failover
+chain; current transcription language is reported by the configured provider.
 
 ## Tests
 
@@ -211,6 +215,7 @@ platform/
   speed limit is clamped by the firmware and can be set with `SPEED_SET`.
 - No live credentials are stored in this repository. Copy `.env.example` to the project-root `.env`; the optional standard-library loader reads it without overriding process environment variables. Settings writes are atomic and restricted to the owner; secret values are masked. Firmware credentials are provisioned separately. Cloud/AI keys in the example are placeholders, and live integrations require real credentials and service validation.
 - The voice hardware interface is not a driver. No network-loss fallback, wake-word functionality, or microphone/speaker capability is claimed for physical boards.
+- The requested real-time voice/AI pipeline is not complete: no embedded STT/TTS, audio-to-MCP session orchestrator, barge-in/cancellation transport, or provider-tested support for all requested languages is claimed.
 
 
 ## Durable event and telemetry archive

@@ -2,11 +2,14 @@
 
 ## Result
 
-Remote `main` remains the authoritative source snapshot. It is a parentless
-root commit and is not an ancestor of Phase 7. A new, non-force-pushed
-`recovery/phase7-6e1b311` branch now preserves the exact Phase 7 commit. Phase 8
-work is isolated on `phase8/integration`, created from the verified current
-remote `main`; neither local nor remote `main` was changed.
+Remote `main` remains authoritative and still has no common ancestor with
+Phase 7. During Phase 8, `main` advanced normally from the parentless root
+`0d4e413…` to license commit `6089c50…`. That commit adds the project license
+and README terms, without changing firmware/platform source. The change was
+fetched and reviewed; Phase 8 was rebased locally onto the new tip and the
+upstream license content was preserved. A non-force-pushed
+`recovery/phase7-6e1b311` branch preserves the exact Phase 7 commit. Local and
+remote `main` were not changed by Phase 8 work.
 
 The original SHA-1 checkout and the backup recorded by the Phase 7 report are
 not present in this environment. Their contents cannot be independently
@@ -17,7 +20,8 @@ original-checkout-only work has been recovered.
 
 | Source | Commit | Parent(s) | Tree | Status |
 |---|---|---|---|---|
-| Current remote `main` | `0d4e41367400284e1d5325a3289f1ccd37b456647b3eb76504bb077bb12462cb` | None | `97f0ee23dbcf3c6138e63a50fb6f93672e77ab822ac64b007cb5beab419076d6` | Accessible by `git ls-remote`; SHA-256 repository |
+| Current remote `main` | `6089c50ec87c5eb03974defa2c19ecc120c704aa730fbc7698b88e5691afdf5d` | `0d4e41367400284e1d5325a3289f1ccd37b456647b3eb76504bb077bb12462cb` | `e4ab099a40ad3f64a8cefda918ce64a17bd871b768c7313c3e164e7bbdb62a18` | Fetched and confirmed by `git ls-remote`; SHA-256 repository |
+| Initial remote `main` root | `0d4e41367400284e1d5325a3289f1ccd37b456647b3eb76504bb077bb12462cb` | None | `97f0ee23dbcf3c6138e63a50fb6f93672e77ab822ac64b007cb5beab419076d6` | Historical root; parentless and still has no common ancestor with Phase 7 |
 | Phase 7 commit | `6e1b311913b96f7d84f61254548629b6cb7994262948b51171b2d49d8590a9fb` | `f8002dcb384724ff4ee4ad3c3f6f486ee76c991d7c53ad92683ee79bf7837cdf` | `5a05894fe0efeaacc0a51967c9117e59ab9333ff371445718e6cc36e03b21ff6` | Fetchable; preserved at remote `recovery/phase7-6e1b311` |
 | Phase 5 branch head | `e1c14897d4d524367bdb56739a0dc071bf1543ae0feb800b95078afabf09a392` | `8418b3a9281ae37e144d4297df826f40a273f656eaa30406f79b0c6915b8b115` | `250b49e5b219c2aacbfe091b25bd9cf6c328e4815d1eab726e20dff0735a61f9` | Still available at `shajeduzzamanenan992008inc-vyron-x-phase-5` |
 | Original SHA-1 checkout (historical Phase 7 report) | `25caceba69abc009be1a89b2a8c5c382b8fad236` | Not re-verified | SHA-1 tree unavailable | Checkout and backup path are absent |
@@ -33,18 +37,19 @@ task. No recovery artifacts were deleted.
 Remote refs were enumerated after creating the recovery branch: `main`,
 `recovery/phase7-6e1b311`, and
 `shajeduzzamanenan992008inc-vyron-x-phase-5`; no tags were present. The Phase 5
-and Phase 7 histories share ancestor `f8002dcb…`. Current remote `main` has no
-parents; GitHub comparison reported no common ancestor between it and Phase 7.
-The parentless root was committed at `2026-12-20T19:48:54+06:00`, about eight
-minutes after the Phase 7 commit at `2026-12-20T19:40:23+06:00`. This supports a
-re-rooting/replacement of the branch history, but does not establish who
-performed it or why.
+and Phase 7 histories share ancestor `f8002dcb…`. The original `main` root
+`0d4e413…` has no parents; GitHub comparison reported no common ancestor
+between that history and Phase 7. It was committed at
+`2026-12-20T19:48:54+06:00`, about eight minutes after the Phase 7 commit at
+`2026-12-20T19:40:23+06:00`. The current `6089c50…` is a normal child of that
+root, not a restored Phase 7 descendant. This supports a historical
+re-rooting/replacement, but does not establish who performed it or why.
 
 ## File-level comparison
 
-### Phase 7 versus current remote `main`
+### Phase 7 versus initial remote `main` root
 
-Both trees contain the same 136 paths. Every path has the same blob object ID
+The Phase 7 tree and initial `main` root contain the same 136 paths. Every path has the same blob object ID
 and identical file contents. There are no additions, deletions, content
 modifications, or content conflicts. There is one mode-only change:
 
@@ -202,6 +207,20 @@ IDs across the two commits. The one mode difference is called out separately.
 Relative to the inaccessible original SHA-1 backup, every file's provenance
 and any original-only content remain **unknown**, not identical by assumption.
 
+### Initial `main` root versus latest remote `main`
+
+Commit `6089c50…` is a direct child of `0d4e413…` and changes two paths:
+
+| Path | Change in latest `main` | Phase 8 handling |
+|---|---|---|
+| `LICENSE` | Added VYRON-X Public Attribution Non-Commercial License v1.1 | Preserved by rebasing Phase 8 onto `6089c50…`; no license text was removed |
+| `README.md` | Adds license/attribution, non-commercial-use, AI/ML-training, third-party-boundary and safety terms | Merged with Phase 8 verification, audio, MCP and feature-status updates |
+
+No firmware or platform implementation file changed in that remote advance.
+The SHA-256 tree and parent were checked after fetch. The local Phase 8 branch
+was then rebased onto the exact `6089c50…` tip; the upstream `LICENSE` is
+present in that branch.
+
 ### Phase 5 branch versus Phase 7
 
 The Phase 5 and Phase 7 branches share ancestor `f8002dcb…`; they are divergent
@@ -258,11 +277,12 @@ earlier project state and the original SHA-1 checkout is unavailable.
 
 ## Reconciliation decision and remaining ambiguity
 
-- Current remote `main` was not rewritten, reset, or pushed to.
+- Current remote `main` was not rewritten, reset, or pushed to. Its normal
+  advance from `0d4e413…` to `6089c50…` was fetched and incorporated locally.
 - Phase 7 was preserved by creating the new remote recovery ref with a normal
   branch-creation push. Its exact SHA was verified after the push.
-- `phase8/integration` starts at current remote `main` `0d4e413…`; Phase 7
-  remains independently recoverable.
+- `phase8/integration` is based on latest verified remote `main` `6089c50…`;
+  Phase 7 remains independently recoverable.
 - No source-level merge was needed between current `main` and Phase 7 because
   their file contents are identical. The executable-bit change is recorded.
 - The Phase 5 branch remains separate. Its 26 path changes were not merged
@@ -275,9 +295,13 @@ earlier project state and the original SHA-1 checkout is unavailable.
 
 ## Integrity and worktree state
 
-The fresh checkout uses SHA-256 Git object format. Before Phase 8 edits it was
-clean at `0d4e413…`; `git fsck --full --no-reflogs` completed without errors.
-The checkout is now on `phase8/integration`, based on that same remote-main
-commit. The separate session recovery clone remains at `f8002dcb…` with the
-Phase 7 and Phase 5 refs fetched. The historical SHA-1 backup was not modified
-or removed by this task; it is unavailable to inspect.
+The working checkout uses SHA-256 Git object format. It began clean at
+`0d4e413…`; `git fsck --full --no-reflogs` completed without errors before and
+after implementation. The local `phase8/integration` commit was rebased onto
+`6089c50…`; it does not alter remote `main`. The separate session recovery
+clone is clean at `f8002dcb…`, with the Phase 7 and Phase 5 refs fetched and
+`git fsck` successful. The historical SHA-1 backup was not modified or removed
+by this task; it is unavailable to inspect.
+
+Two unrelated untracked files, `CODE_OF_CONDUCT.md` and `CONTRIBUTING.md`, were
+left untouched and excluded from the Phase 8 commit.
