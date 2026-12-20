@@ -94,7 +94,13 @@ bool g_suppressionBlockedNoticeShown = false;
 bool g_gasWasActive = false;
 bool g_pumpWasOn = false;
 bool g_faultHintShown = false;
+#if VYRON_PROFILE == VYRON_PROFILE_COMPACT
+// Compact boards cannot use WIFI_SET, so the shared bound only needs to fit
+// their implemented command syntax.
+char g_serialCommandLine[cfg::SERIAL_LINE_MAX] = {};
+#else
 char g_serialCommandLine[320] = {};
+#endif
 uint16_t g_serialCommandLength = 0;
 bool g_serialCommandActive = false;
 bool g_serialCommandOverflow = false;
@@ -453,13 +459,22 @@ void handleSerialBridgeCommand(char* line) {
   if (sscanf(end, "%15s", verb) != 1) return;
 
   // Everything after the verb, so one-token and two-token commands both work.
+#if VYRON_PROFILE == VYRON_PROFILE_COMPACT
+  char argument[cfg::SERIAL_LINE_MAX] = {};
+#else
   char argument[280] = {};
+#endif
   const char* cursor = end;
   while (*cursor != '\0' && *cursor != ' ') ++cursor;
   while (*cursor == ' ') ++cursor;
   snprintf(argument, sizeof(argument), "%s", cursor);
+#if VYRON_PROFILE == VYRON_PROFILE_COMPACT
+  char token[cfg::SERIAL_LINE_MAX] = {};
+  if (argument[0] != '\0') sscanf(argument, "%47s", token);
+#else
   char token[280] = {};
   if (argument[0] != '\0') sscanf(argument, "%279s", token);
+#endif
   const bool hasToken = token[0] != '\0';
 
   BridgeSafeAction safeAction = BridgeSafeAction::None;
