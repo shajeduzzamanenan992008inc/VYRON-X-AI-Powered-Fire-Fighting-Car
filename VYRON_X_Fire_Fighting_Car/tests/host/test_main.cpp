@@ -8,6 +8,7 @@
 
 #include "Arduino.h"
 
+#include "../../src/audio/AudioSubsystem.h"
 #include "../../src/boards/CapabilityRegistry.h"
 #include "../../src/config/BoardConfig.h"
 #include "../../src/config/FeatureConfig.h"
@@ -759,6 +760,95 @@ void testNozzleServo() {
   CHECK(!detached.setAngle(90));
 }
 
+void testAudioSubsystem() {
+  using namespace vyron::audio;
+
+  AudioFormat mono;
+  mono.sampleRateHz = 16000;
+  mono.channels = 1;
+  mono.frameDurationMs = 20;
+  CHECK(mono.valid());
+  CHECK_EQ(mono.frameSamples(), static_cast<size_t>(320));
+
+  AudioFormat unsupportedRate = mono;
+  unsupportedRate.sampleRateHz = 11025;
+  CHECK(!unsupportedRate.valid());
+  CHECK(!mono.matches(unsupportedRate));
+
+  const int16_t stereo[] = {1000, 2000, -1000, -2000};
+  int16_t mixed[2] = {0, 0};
+  size_t mixedCount = 0;
+  PcmFrame frame = {stereo, 4, 16000, 2};
+  CHECK(downmixToMono(frame, 16000, mixed, 2, mixedCount) == Error::None);
+  CHECK_EQ(mixedCount, static_cast<size_t>(2));
+  CHECK_EQ(mixed[0], static_cast<int16_t>(1500));
+  CHECK_EQ(mixed[1], static_cast<int16_t>(-1500));
+  CHECK(downmixToMono(frame, 8000, mixed, 2, mixedCount) ==
+        Error::SampleRateMismatch);
+  CHECK(downmixToMono(frame, 16000, mixed, 1, mixedCount) ==
+        Error::OutputTooSmall);
+
+  PcmRingBuffer<4> buffer;
+  const int16_t first[] = {1, 2, 3};
+  const int16_t second[] = {4, 5, 6};
+  CHECK(buffer.push(first, 3));
+  int16_t drained[4] = {0, 0, 0, 0};
+  size_t drainedCount = 0;
+  CHECK(buffer.pop(drained, 2, drainedCount));
+  CHECK_EQ(drainedCount, static_cast<size_t>(2));
+  CHECK_EQ(drained[0], static_cast<int16_t>(1));
+  CHECK_EQ(drained[1], static_cast<int16_t>(2));
+  CHECK(buffer.push(second, 3));
+  CHECK(!buffer.push(second, 1));
+  CHECK_EQ(buffer.overflowCount(), 1u);
+  CHECK(buffer.pop(drained, 4, drainedCount));
+  CHECK_EQ(drainedCount, static_cast<size_t>(4));
+  CHECK_EQ(drained[0], static_cast<int16_t>(3));
+  CHECK_EQ(drained[1], static_cast<int16_t>(4));
+  CHECK_EQ(drained[2], static_cast<int16_t>(5));
+  CHECK_EQ(drained[3], static_cast<int16_t>(6));
+
+  EnergyVad vad(900, 2, 2);
+  const int16_t quiet[] = {0, 0, 0, 0};
+  const int16_t loud[] = {1200, -1200, 1200, -1200};
+  CHECK(!vad.update(loud, 4));
+  CHECK(vad.update(loud, 4));
+  CHECK(vad.update(quiet, 4));
+  CHECK(!vad.update(quiet, 4));
+  vad.reset();
+  CHECK(!vad.speaking());
+
+  Capabilities unavailable;
+  VoiceSession session;
+  CHECK(!session.start(unavailable));
+  CHECK(session.state() == SessionState::Failed);
+  CHECK(session.error() == Error::InputUnavailable);
+
+  Capabilities inputOnly;
+  inputOnly.microphone = true;
+  inputOnly.codec = true;
+  CHECK(session.start(inputOnly));
+  CHECK(session.stopCapture());
+  CHECK(!session.startPlayback());
+  CHECK(session.error() == Error::OutputUnavailable);
+
+  Capabilities duplex;
+  duplex.microphone = true;
+  duplex.speaker = true;
+  duplex.codec = true;
+  CHECK(session.start(duplex));
+  CHECK(session.stopCapture());
+  CHECK(session.startPlayback());
+  session.networkLost();
+  CHECK(session.state() == SessionState::Failed);
+  CHECK(session.error() == Error::NetworkUnavailable);
+
+  CHECK(session.start(duplex));
+  session.cancel();
+  CHECK(session.state() == SessionState::Cancelled);
+  CHECK(session.error() == Error::Cancelled);
+}
+
 void testPhoneNumberRules() {
   using namespace vyron;
   CHECK(!cfg::validPhoneNumber(""));
@@ -790,6 +880,7 @@ int main() {
   testHeldCommandTimeout();
   testSensorValidation();
   testNozzleServo();
+  testAudioSubsystem();
   testPhoneNumberRules();
 
   printf("%d checks, %d failure(s)\n", g_checks, g_failures);

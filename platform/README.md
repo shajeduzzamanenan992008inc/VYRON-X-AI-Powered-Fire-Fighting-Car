@@ -130,19 +130,30 @@ Anything else, any extra argument and any out-of-range value is rejected with
 `UNKNOWN_COMMAND`, `MALFORMED` or `OUT_OF_RANGE`. Every answer contains
 `accepted`, `reason`, `detail`, `command_id`, `state`, `safety` and `device`.
 
-Endpoints: `GET /api/state`, `GET /api/events` (SSE), `GET /api/eventlog`,
-`GET /api/health`, `POST /api/command`, `POST /api/sim` (simulation only),
-`POST /api/deadman`, and authenticated MCP JSON-RPC at `POST /api/mcp`.
+Endpoints: `GET /api/state`, `GET /api/events` (dashboard SSE),
+`GET /api/eventlog`, `GET /api/health`, `POST /api/command`,
+`POST /api/sim` (simulation only), `POST /api/deadman`, and authenticated MCP
+SSE/JSON-RPC at `GET` and `POST /api/mcp`.
 
 The MCP endpoint implements the `2024-11-05` initialize/tools-list/tools-call
-flow used by XiaoZhi clients. It exposes telemetry, a typed command tool, a
-read-only text voice query, and camera status. It shares the dashboard's
-short-lived session cookie and same-origin CSRF checks; every vehicle command
-still passes through `Hub` and `SafetyGate`. The voice tool cannot authorize
-commands, and camera status omits source URLs and credentials. This is a
-server-side adapter, not XiaoZhi firmware, WebSocket, Opus, or codec support.
-Existing dashboard speech transcription and advisory-only camera analysis
-remain separate services; neither adds actuator authority.
+flow and legacy SSE transport. The server-sent stream advertises the POST
+endpoint and delivers JSON-RPC responses as SSE `message` events. It exposes
+four real tools: telemetry, a typed command tool, a read-only text voice query,
+and camera status. Strict input/output schemas, structured tool results,
+session-bound duplicate request tracking, rate limits and tool audit activity
+are enforced. It shares the dashboard's short-lived session cookie and
+same-origin CSRF checks; every vehicle command still passes through `Hub` and
+`SafetyGate`. The voice tool cannot authorize commands, and camera status omits
+source URLs and credentials. An official Python MCP SDK smoke test verified
+initialize, tool discovery and a structured status call. This is a server-side
+adapter, not XiaoZhi firmware, WebSocket, Opus, or codec support. See
+[`docs/MCP.md`](docs/MCP.md).
+
+Dashboard microphone transcription and browser speech output remain separate
+from embedded audio. The firmware's `src/audio/AudioSubsystem` currently
+provides host-tested PCM buffering/downmix, energy VAD and fail-closed session
+foundations only. There are no selected ESP32-S3 audio pins, board driver,
+codec, wake-word model, Opus pipeline or verified physical capture/playback.
 
 ## Tests
 
@@ -152,7 +163,9 @@ bash ./run_tests.sh      # standard-library unittest suite
 
 The HTTP tests start a real `DashboardServer` on an ephemeral port and use
 `http.client`, so routing, session authentication, CSRF, SSE tickets and the
-command path are exercised. The Phase 3 run passed all 207 platform tests.
+command path are exercised. The Phase 8 integration run passed all 236 platform tests. The firmware host
+suite passed 270 checks, including audio simulator/interface tests; no board
+build or physical hardware was verified.
 
 ## Files
 
@@ -197,6 +210,7 @@ platform/
   the navigator returns STOP instead of driving forward blindly. The runtime
   speed limit is clamped by the firmware and can be set with `SPEED_SET`.
 - No live credentials are stored in this repository. Copy `.env.example` to the project-root `.env`; the optional standard-library loader reads it without overriding process environment variables. Settings writes are atomic and restricted to the owner; secret values are masked. Firmware credentials are provisioned separately. Cloud/AI keys in the example are placeholders, and live integrations require real credentials and service validation.
+- The voice hardware interface is not a driver. No network-loss fallback, wake-word functionality, or microphone/speaker capability is claimed for physical boards.
 
 
 ## Durable event and telemetry archive

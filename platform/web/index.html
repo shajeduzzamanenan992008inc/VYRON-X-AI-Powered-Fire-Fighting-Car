@@ -238,6 +238,18 @@
     </div>
     <p class="muted small" id="assistantReply">Checking cloud AI configuration…</p>
     <p class="muted small" id="voiceCaptureStatus">Microphone requires HTTPS or localhost and browser permission. Speech-to-text uses the OpenAI API key.</p>
+    <div class="tiles" id="voiceSubsystemStatus" aria-live="polite">
+      <div class="tile"><span>Browser microphone</span><strong id="browserMicStatus">Permission required</strong></div>
+      <div class="tile"><span>Embedded microphone / speaker</span><strong id="embeddedMicStatus">Not configured</strong></div>
+      <div class="tile"><span>Audio codec / wake word</span><strong id="audioCodecStatus">Not identified</strong></div>
+      <div class="tile"><span>Voice session / language</span><strong id="voiceSessionStatus">Idle</strong><strong id="detectedLanguageStatus">Not detected</strong></div>
+      <div class="tile"><span>STT / AI provider</span><strong id="speechRecognitionStatus">Checking…</strong><strong id="aiProviderStatus">Checking…</strong></div>
+      <div class="tile"><span>Audio latency</span><strong id="audioLatencyStatus">—</strong></div>
+      <div class="tile"><span>MCP tool activity</span><strong id="mcpActivityStatus">No activity</strong></div>
+      <div class="tile"><span>Command authorization</span><strong id="commandAuthorizationStatus">No command issued</strong></div>
+      <div class="tile"><span>Safety decision / provider error</span><strong id="safetyRejectionStatus">—</strong></div>
+      <div class="tile"><span>Browser speech output</span><strong id="browserSpeakerStatus">Checking…</strong></div>
+    </div>
     <p class="muted small" id="voiceMsg"></p>
   </section>
 

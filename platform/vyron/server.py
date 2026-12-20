@@ -16,6 +16,7 @@ import http.cookies
 import hmac
 import json
 import os
+import queue
 import re
 import secrets
 import ssl
@@ -46,7 +47,8 @@ GET_ONLY_PATHS = {
     "/api/health", "/api/state", "/api/events", "/api/eventlog",
     "/api/telephony", "/api/archive/status", "/api/archive",
     "/api/archive/export", "/api/whatsapp/status", "/api/camera/status",
-    "/api/camera/frame", "/api/camera/media",
+    "/api/camera/frame", "/api/camera/media", "/api/voice/status",
+    "/api/mcp/status",
     "/api/ai/status",
 }
 POST_ONLY_PATHS = {
@@ -56,7 +58,6 @@ POST_ONLY_PATHS = {
     "/api/archive/delete", "/api/command", "/api/sim", "/api/deadman",
     "/api/voice/text", "/api/call", "/api/call/answer", "/api/call/verify",
     "/api/call/hangup",
-    "/api/mcp",
 }
 
 
@@ -204,6 +205,10 @@ def _make_handler(hub: Hub, token: str, web_dir: Path,
     token_bytes = token.encode()
     sessions = DashboardSessions()
     mcp_service = McpService(hub, voice_service=voice_service, camera=camera)
+    mcp_stream_slots = threading.BoundedSemaphore(16)
+    mcp_streams: dict[str, queue.Queue] = {}
+    mcp_streams_lock = threading.Lock()
+    mcp_post_locks: dict[str, threading.Lock] = {}
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "VYRON-X-AI/0.1"
@@ -381,6 +386,61 @@ def _make_handler(hub: Hub, token: str, web_dir: Path,
                 })
                 return
 
+            if path == "/api/mcp":
+                session_id = self._session_id()
+                if not session_id or not sessions.csrf_token(session_id):
+                    self._json(401, {"error": "unauthorized"})
+                    return
+                if not self._origin_valid():
+                    self._json(403, {"error": "request origin is invalid"})
+                    return
+                if "text/event-stream" not in self.headers.get("Accept", ""):
+                    self._json(406, {"error": "Accept: text/event-stream is required"})
+                    return
+                if not mcp_stream_slots.acquire(blocking=False):
+                    self._json(503, {"error": "MCP event stream capacity reached"})
+                    return
+                stream = queue.Queue(maxsize=256)
+                with mcp_streams_lock:
+                    if session_id in mcp_streams:
+                        mcp_stream_slots.release()
+                        self._json(409, {"error": "MCP event stream already exists"})
+                        return
+                    mcp_streams[session_id] = stream
+                    mcp_post_locks[session_id] = threading.Lock()
+                try:
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+                    self.send_header("Cache-Control", "no-cache, no-store")
+                    self.send_header("Connection", "keep-alive")
+                    self.send_header("X-Accel-Buffering", "no")
+                    self.end_headers()
+                    self.wfile.write(b"event: endpoint\ndata: /api/mcp\n\n")
+                    self.wfile.flush()
+                    while sessions.csrf_token(session_id):
+                        try:
+                            message = stream.get(timeout=15)
+                        except queue.Empty:
+                            self.wfile.write(b": keepalive\n\n")
+                        else:
+                            payload = json.dumps(
+                                message, ensure_ascii=False, separators=(",", ":"),
+                                allow_nan=False,
+                            )
+                            self.wfile.write(
+                                ("event: message\ndata: %s\n\n" % payload).encode("utf-8")
+                            )
+                        self.wfile.flush()
+                except (BrokenPipeError, ConnectionAbortedError, ConnectionResetError):
+                    pass
+                finally:
+                    with mcp_streams_lock:
+                        if mcp_streams.get(session_id) is stream:
+                            mcp_streams.pop(session_id, None)
+                            mcp_post_locks.pop(session_id, None)
+                    mcp_stream_slots.release()
+                return
+
             if path == "/api/events":
                 ticket = (params.get("ticket") or [""])[0]
                 session_id = sessions.consume_event_ticket(ticket)
@@ -388,6 +448,39 @@ def _make_handler(hub: Hub, token: str, web_dir: Path,
                     self._json(401, {"error": "invalid or expired event ticket"})
                     return
                 self._stream_events(session_id)
+                return
+
+            if path == "/api/voice/status":
+                if not self._authorised(params):
+                    self._json(401, {"error": "unauthorized"})
+                    return
+                provider = getattr(voice_service, "provider", None)
+                stt_key = str(os.environ.get("OPENAI_API_KEY") or "").strip()
+                self._json(200, {
+                    "voice_service_available": voice_service is not None,
+                    "language": getattr(voice_service, "language", None),
+                    "ai_provider_configured": provider is not None,
+                    "speech_to_text_configured": bool(
+                        stt_key and not stt_key.startswith(PLACEHOLDER_PREFIX)
+                    ),
+                    "provider_tts_available": callable(
+                        getattr(provider, "synthesize", None)
+                    ),
+                    "embedded_audio": {
+                        "microphone": "not_configured",
+                        "speaker": "not_configured",
+                        "codec": "not_identified",
+                        "wake_word": "unavailable",
+                        "physical_hardware_verified": False,
+                    },
+                })
+                return
+
+            if path == "/api/mcp/status":
+                if not self._authorised(params):
+                    self._json(401, {"error": "unauthorized"})
+                    return
+                self._json(200, mcp_service.status())
                 return
 
             if path in ("/api/state", "/api/eventlog"):
@@ -613,14 +706,29 @@ def _make_handler(hub: Hub, token: str, web_dir: Path,
                         "error": {"code": -32600, "message": "Invalid request body"},
                     })
                     return
-                response = mcp_service.handle(body)
-                if response is None:
-                    self.send_response(202)
-                    self.send_header("Content-Length", "0")
-                    self.send_header("Cache-Control", "no-store")
-                    self.end_headers()
-                else:
-                    self._json(200, response)
+                with mcp_streams_lock:
+                    stream = mcp_streams.get(session_id)
+                    post_lock = mcp_post_locks.get(session_id)
+                if stream is None or post_lock is None:
+                    self._json(400, {
+                        "jsonrpc": "2.0", "id": None,
+                        "error": {"code": -32000, "message": "MCP event stream is not connected"},
+                    })
+                    return
+                with post_lock:
+                    if stream.full():
+                        self._json(503, {
+                            "jsonrpc": "2.0", "id": None,
+                            "error": {"code": -32000, "message": "MCP event stream is busy"},
+                        })
+                        return
+                    response = mcp_service.handle(body, session_id=session_id)
+                    if response is not None:
+                        stream.put_nowait(response)
+                self.send_response(202)
+                self.send_header("Content-Length", "0")
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
                 return
 
             if path == "/api/session/logout":

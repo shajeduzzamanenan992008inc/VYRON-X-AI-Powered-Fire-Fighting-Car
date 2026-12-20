@@ -2,8 +2,8 @@
 
 One firmware, six board targets. ESP32-S3 is the primary platform.
 Developed in the **Arduino IDE** and buildable with **arduino-cli**. The build
-figures below are the repository's recorded results; this Phase 3 environment
-did not include Arduino or C++ toolchains to reproduce them.
+figures below are the repository's historical recorded results; they were not
+reproduced in the Phase 8 environment.
 
 > **Prototype, not a certified appliance.** VYRON-X is an experimental
 > engineering platform. It does not replace a fire extinguisher, a certified
@@ -52,6 +52,7 @@ src/boards/CapabilityRegistry   what this build can really do
 src/hal/                        GPIO, analog, PWM, servo, UART, timing
 src/core/                       state machine, event log, held command, watchdog
 src/config/                     board detection, pin map, feature config
+src/audio/                      host-tested audio interfaces and PCM/VAD foundations; no board driver
 src/sensors/                    flame, gas, optional sensors
 src/motors/ src/navigation/     drive and navigation
 src/fire_system/                suppression and pump limits
@@ -139,6 +140,9 @@ Python standard library only, no install step.
   E-stop, command acknowledgements and an event log.
 - A Telegram bot that uses the same command path and refuses unauthorised
   chats.
+- An authenticated MCP 2024-11-05 adapter over SSE/JSON-RPC. Its available
+  tools are limited to implemented VYRON-X services; every control request
+  still passes through Hub and the deterministic SafetyGate.
 - A serial link that uses acknowledged, request-correlated firmware bridge commands
   and verified telemetry (speed, mode, distance validity). Actuation requires
   fresh connected telemetry; disconnected/stale links reject actuation, while
@@ -148,7 +152,9 @@ Python standard library only, no install step.
 
 The HTTP dashboard exchanges its long-lived setup token once for a short-lived
 HttpOnly session cookie. Mutating requests use same-origin CSRF protection;
-SSE uses a single-use, short-lived ticket. Use HTTPS for remote access.
+dashboard telemetry SSE uses a single-use, short-lived ticket. MCP uses an
+authenticated session-bound SSE stream and CSRF-protected POSTs. Use HTTPS for
+remote access.
 Settings are written atomically with owner-only permissions; secret values
 remain server-side and are masked in responses.
 The separate embedded ESP32 dashboard sends its token in a request header,
@@ -166,6 +172,10 @@ bash ./run_tests.sh                       # platform unit tests
 Optional camera preview/recording, AI visual advisory (advisory only), local
 SQLite archive and optional Supabase sync are implemented in the platform; no
 physical camera or live cloud credentials were available for verification.
+Browser speech transcription and speech synthesis are dashboard-only. The
+firmware audio module is currently a host-tested interface, PCM buffer,
+downmix/VAD and fail-closed session foundation; it has no selected ESP32-S3
+microphone, codec, speaker, pinout, wake-word model or physical audio support.
 No trained fire-classification model exists, and a real autonomous mode does
 **not** exist yet: `mode.set autonomous` is refused with `NOT_IMPLEMENTED`.
 Automatic movement and automatic water discharge remain disabled pending
@@ -186,14 +196,19 @@ Read [docs/SAFETY.md](VYRON_X_Fire_Fighting_Car/docs/SAFETY.md).
 ## Verification
 
 - Platform tests: `cd platform; python -m unittest discover -s tests -q`
-  → 207 passed in the Phase 3 environment.
-- Firmware host tests and six board builds: recorded toolchain results in
-  [docs/BUILD_REPORT.md](VYRON_X_Fire_Fighting_Car/docs/BUILD_REPORT.md).
+  → 236 passed in the Phase 8 integration environment.
+- Firmware host logic/audio-simulator tests: 270 checks passed with the host
+  compiler. This does not verify physical audio or board-specific drivers.
+- The official Python MCP client completed initialize, tool discovery and a
+  structured status call over the authenticated SSE transport.
+- Six board builds: historical toolchain results are recorded in
+  [docs/BUILD_REPORT.md](VYRON_X_Fire_Fighting_Car/docs/BUILD_REPORT.md);
+  they were not rerun in Phase 8.
 - Test scope: [docs/TESTING.md](VYRON_X_Fire_Fighting_Car/docs/TESTING.md).
 
-The Phase 3 environment had no `g++`, `arduino-cli`, or board compiler, so the
-firmware host suite and board builds could not be rerun. No physical board,
-sensor or actuator was available; hardware behaviour remains unverified.
+No ESP32-S3 microphone/codec hardware or verified audio pinout was identified.
+No physical board, sensor or actuator was available; physical behavior and
+board builds remain unverified in Phase 8.
 
 ## Roadmap
 
@@ -216,4 +231,3 @@ This license is source-available and non-commercial; **it is not an OSI-approved
 - **Project:** VYRON-X — Universal Fire Fighting Vehicle Firmware
 - **Founder & Builder:** Shajeduzzaman Enan
 - **Platform:** ESP32 / Arduino firmware and Python command platform
-

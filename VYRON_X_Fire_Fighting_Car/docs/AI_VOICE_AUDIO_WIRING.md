@@ -1,8 +1,10 @@
 # AI Voice Audio Path — Design Notes
 
 Status: design note only. No component values or differential pins are guessed.
-A verified build requires the SIM800L hardware manual and an audio codec
-datasheet. Do not wire from this document alone.
+The host-tested `src/audio/AudioSubsystem` is not wired into firmware and does
+not implement this path. A verified build requires the exact SIM800L hardware
+manual, identified audio codec/microphone/speaker and their datasheets. Do not
+wire from this document alone.
 
 ## Roles
 
@@ -30,3 +32,11 @@ SIM800L MIC+/MIC- and SPK+/SPK- -> audio front-end/codec -> gateway -> Internet 
 4. Basic GSM call without AI audio.
 
 Never represent mode 2/3/4 as mode 1.
+
+## Current VYRON-X status
+
+The ESP32-S3 microphone/codec hardware and pinout have not been identified.
+There is no physical I2S driver, DMA audio task, wake-word model, Opus encoder/
+decoder, or audio transport in this repository. The PCM/VAD/session code is a
+host-testable abstraction only. Dashboard browser transcription/speech output
+is a separate service and is not a SIM800L call-audio path.

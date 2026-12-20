@@ -209,21 +209,142 @@ class ServerHttpTest(unittest.TestCase):
         assert status == 403
 
     def test_mcp_endpoint_discovers_tools_after_authenticated_initialize(self):
-        status, raw = self.request("POST", "/api/mcp", {
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        connection.request("GET", "/api/mcp", headers={
+            "Cookie": self.cookie,
+            "Origin": "http://127.0.0.1:%d" % self.port,
+            "Accept": "text/event-stream",
+        })
+        stream = connection.getresponse()
+        assert stream.status == 200
+        assert stream.readline() == b"event: endpoint\n"
+        assert stream.readline() == b"data: /api/mcp\n"
+        assert stream.readline() == b"\n"
+
+        def post_message(body):
+            status, _ = self.request("POST", "/api/mcp", body, TOKEN)
+            assert status == 202
+            assert stream.readline() == b"event: message\n"
+            message = json.loads(stream.readline()[6:])
+            assert stream.readline() == b"\n"
+            return message
+
+        initialized = post_message({
             "jsonrpc": "2.0",
             "id": 1,
             "method": "initialize",
-            "params": {"protocolVersion": "2024-11-05", "capabilities": {}},
-        }, TOKEN)
-        assert status == 200
-        assert json.loads(raw)["result"]["protocolVersion"] == "2024-11-05"
+            "params": {
+                "protocolVersion": "2024-11-05",
+                "capabilities": {},
+                "clientInfo": {"name": "http-test", "version": "1"},
+            },
+        })
+        assert initialized["result"]["protocolVersion"] == "2024-11-05"
 
         status, raw = self.request("POST", "/api/mcp", {
-            "jsonrpc": "2.0", "id": 2, "method": "tools/list",
+            "jsonrpc": "2.0",
+            "method": "notifications/initialized",
         }, TOKEN)
-        assert status == 200
-        tools = json.loads(raw)["result"]["tools"]
+        assert status == 202
+
+        tools_message = post_message({
+            "jsonrpc": "2.0", "id": 2, "method": "tools/list",
+        })
+        tools = tools_message["result"]["tools"]
         assert "vehicle.submit_command" in {tool["name"] for tool in tools}
+        assert all("outputSchema" in tool for tool in tools)
+        connection.close()
+
+    def test_mcp_sse_transport_is_authenticated_and_advertises_post_endpoint(self):
+        status, _ = self.request("GET", "/api/mcp")
+        assert status == 401
+
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        connection.request("GET", "/api/mcp", headers={
+            "Cookie": self.cookie,
+            "Origin": "http://127.0.0.1:%d" % self.port,
+            "Accept": "text/event-stream",
+            "Connection": "close",
+        })
+        response = connection.getresponse()
+        assert response.status == 200
+        lines = []
+        while True:
+            line = response.fp.readline()
+            if not line or line in (b"\r\n", b"\n"):
+                break
+            lines.append(line)
+        connection.close()
+        assert b"event: endpoint" in b"".join(lines)
+        assert b"data: /api/mcp" in b"".join(lines)
+
+    def test_mcp_sse_transport_delivers_responses_on_event_stream(self):
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        connection.request("GET", "/api/mcp", headers={
+            "Cookie": self.cookie,
+            "Origin": "http://127.0.0.1:%d" % self.port,
+            "Accept": "text/event-stream",
+        })
+        response = connection.getresponse()
+        assert response.status == 200
+        assert response.readline() == b"event: endpoint\n"
+        assert response.readline() == b"data: /api/mcp\n"
+        assert response.readline() == b"\n"
+
+        status, _ = self.request("POST", "/api/mcp", {
+            "jsonrpc": "2.0",
+            "id": 101,
+            "method": "initialize",
+            "params": {
+                "protocolVersion": "2024-11-05",
+                "capabilities": {},
+                "clientInfo": {"name": "http-test", "version": "1"},
+            },
+        }, TOKEN)
+        assert status == 202
+        assert response.readline() == b"event: message\n"
+        initialize_message = json.loads(response.readline()[6:])
+        assert initialize_message["id"] == 101
+        assert initialize_message["result"]["protocolVersion"] == "2024-11-05"
+        assert response.readline() == b"\n"
+
+        status, _ = self.request("POST", "/api/mcp", {
+            "jsonrpc": "2.0", "method": "notifications/initialized",
+        }, TOKEN)
+        assert status == 202
+        status, _ = self.request("POST", "/api/mcp", {
+            "jsonrpc": "2.0", "id": 102, "method": "tools/list",
+        }, TOKEN)
+        assert status == 202
+        assert response.readline() == b"event: message\n"
+        tools_message = json.loads(response.readline()[6:])
+        assert tools_message["id"] == 102
+        assert "vehicle.get_status" in {
+            tool["name"] for tool in tools_message["result"]["tools"]
+        }
+        response.readline()
+        connection.close()
+
+    def test_voice_and_mcp_status_are_authenticated_and_report_real_capabilities(self):
+        status, _ = self.request("GET", "/api/voice/status")
+        assert status == 401
+        status, raw = self.request("GET", "/api/voice/status", token=TOKEN)
+        assert status == 200
+        voice = json.loads(raw)
+        assert voice["embedded_audio"]["microphone"] == "not_configured"
+        assert voice["embedded_audio"]["speaker"] == "not_configured"
+        assert voice["embedded_audio"]["codec"] == "not_identified"
+        assert voice["embedded_audio"]["wake_word"] == "unavailable"
+        assert voice["embedded_audio"]["physical_hardware_verified"] is False
+        assert "OPENAI_API_KEY" not in raw.decode()
+
+        status, _ = self.request("GET", "/api/mcp/status")
+        assert status == 401
+        status, raw = self.request("GET", "/api/mcp/status", token=TOKEN)
+        assert status == 200
+        mcp = json.loads(raw)
+        assert mcp["protocol_version"] == "2024-11-05"
+        assert "vehicle.submit_command" in mcp["tools"]
 
     # -- static ------------------------------------------------------------
 

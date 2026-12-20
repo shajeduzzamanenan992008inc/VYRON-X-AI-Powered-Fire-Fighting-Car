@@ -7,8 +7,9 @@ the VoiceProvider protocol so they can be swapped.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
-from typing import Callable, Optional, Protocol
+from typing import Callable, NoReturn, Optional, Protocol
 
 from .device import Telemetry
 from .languages import LanguageRegistry, TextLanguageDetector, should_switch
@@ -90,6 +91,10 @@ class VoiceProvider(Protocol):
     def detect_language(self, audio: bytes) -> tuple[str, float]: ...
     def synthesize(self, text: str, language: str, voice: str | None = None) -> bytes: ...
     def converse(self, text: str, context: ConversationContext, language: str) -> str: ...
+
+
+class VoiceProviderError(RuntimeError):
+    """A voice operation failed or returned an unusable provider response."""
 
 
 class Intent:
@@ -247,39 +252,66 @@ class VoiceConversationService:
         return turn
 
     def synthesize_reply(self, text: str) -> bytes:
-        if self.provider is None:
-            return b""
         voice = self.languages.best_voice(self._language)
-        try:
-            return self.provider.synthesize(text, self._language, voice)
-        except Exception:
-            if self._failover_provider is not None:
-                try:
-                    return self._failover_provider.synthesize(text, self._language, voice)
-                except Exception:
-                    return b""
-            return b""
+        failures = []
+        for provider in self._providers():
+            try:
+                audio = provider.synthesize(text, self._language, voice)
+                if not isinstance(audio, bytes) or not audio:
+                    raise ValueError("empty or invalid audio response")
+                return audio
+            except Exception as error:
+                failures.append(type(error).__name__)
+        self._raise_provider_failure("speech synthesis", failures)
 
     def transcribe(self, audio: bytes, hint: str = "") -> str:
-        if self.provider is None:
-            return ""
-        try:
-            return self.provider.transcribe(audio, hint or self._language)
-        except Exception:
-            if self._failover_provider is not None:
-                try:
-                    return self._failover_provider.transcribe(audio, hint or self._language)
-                except Exception:
-                    return ""
-            return ""
+        if not isinstance(audio, bytes) or not audio:
+            raise VoiceProviderError("speech recognition received empty or invalid audio")
+        failures = []
+        for provider in self._providers():
+            try:
+                transcript = provider.transcribe(audio, hint or self._language)
+                if not isinstance(transcript, str) or not transcript.strip():
+                    raise ValueError("empty or invalid transcript")
+                return transcript
+            except Exception as error:
+                failures.append(type(error).__name__)
+        self._raise_provider_failure("speech recognition", failures)
 
     def detect_language_audio(self, audio: bytes) -> tuple[str, float]:
-        if self.provider is None:
-            return self._language, 0.0
-        try:
-            return self.provider.detect_language(audio)
-        except Exception:
-            return self._language, 0.0
+        if not isinstance(audio, bytes) or not audio:
+            raise VoiceProviderError("language detection received empty or invalid audio")
+        failures = []
+        for provider in self._providers():
+            try:
+                result = provider.detect_language(audio)
+                if (not isinstance(result, tuple) or len(result) != 2 or
+                        not isinstance(result[0], str) or not self.languages.get(result[0]) or
+                        isinstance(result[1], bool) or
+                        not isinstance(result[1], (int, float)) or
+                        not math.isfinite(float(result[1])) or
+                        not 0.0 <= float(result[1]) <= 1.0):
+                    raise ValueError("invalid language detection response")
+                return result[0], float(result[1])
+            except Exception as error:
+                failures.append(type(error).__name__)
+        self._raise_provider_failure("language detection", failures)
+
+    def _providers(self) -> tuple[VoiceProvider, ...]:
+        providers = []
+        for provider in (self.provider, self._failover_provider):
+            if provider is not None and all(provider is not existing for existing in providers):
+                providers.append(provider)
+        return tuple(providers)
+
+    @staticmethod
+    def _raise_provider_failure(operation: str, failures: list[str]) -> NoReturn:
+        if not failures:
+            raise VoiceProviderError("%s provider is not configured" % operation)
+        names = ", ".join(failures)
+        raise VoiceProviderError(
+            "%s failed for all configured providers (%s)" % (operation, names)
+        ) from None
 
     def turns(self) -> list[dict]:
         return list(self._turns)

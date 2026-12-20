@@ -8,7 +8,8 @@
   var SESSION = "web-" + Math.random().toString(36).slice(2, 8);
   var state = {
     timeline: [], source: null, joystick: null, current: null,
-    csrf: "", authenticated: false, streamTimer: null, streamGeneration: 0
+    csrf: "", authenticated: false, streamTimer: null, streamGeneration: 0,
+    voiceStatusTimer: null
   };
   var el = function (id) { return document.getElementById(id); };
 
@@ -35,6 +36,8 @@
     state.source = null;
     if (state.streamTimer) clearTimeout(state.streamTimer);
     state.streamTimer = null;
+    if (state.voiceStatusTimer) clearInterval(state.voiceStatusTimer);
+    state.voiceStatusTimer = null;
     setConn(false);
     el("authMsg").textContent = message || "Session expired. Connect again.";
   }
@@ -58,6 +61,12 @@
         if (typeof state.archiveRefresh === "function") state.archiveRefresh();
         if (typeof state.aiRefresh === "function") state.aiRefresh();
         if (typeof state.cameraRefresh === "function") state.cameraRefresh();
+        if (typeof state.voiceStatusRefresh === "function") {
+          state.voiceStatusRefresh();
+          if (!state.voiceStatusTimer) {
+            state.voiceStatusTimer = setInterval(state.voiceStatusRefresh, 5000);
+          }
+        }
       })
       .catch(function () { setConn(false); });
   }
@@ -418,7 +427,21 @@
       if (microphoneStream) {
         microphoneStream.getTracks().forEach(function (track) { track.stop(); });
         microphoneStream = null;
+        el("browserMicStatus").textContent = "Inactive";
       }
+    }
+
+    function showCommandDecision(result) {
+      if (!result) {
+        el("commandAuthorizationStatus").textContent = "No control command issued";
+        el("safetyRejectionStatus").textContent = "—";
+        return;
+      }
+      el("commandAuthorizationStatus").textContent =
+        result.accepted ? "Accepted by backend" : "Rejected by backend";
+      el("safetyRejectionStatus").textContent = result.accepted
+        ? "—"
+        : (result.detail || result.reason || "Command rejected");
     }
 
     el("voiceRecordStart").addEventListener("click", async function () {
@@ -426,10 +449,13 @@
           !window.MediaRecorder) {
         el("voiceCaptureStatus").textContent =
           "This browser does not support microphone recording.";
+        el("browserMicStatus").textContent = "Unsupported";
+        el("voiceSessionStatus").textContent = "Unavailable";
         return;
       }
       try {
         microphoneStream = await navigator.mediaDevices.getUserMedia({audio:true});
+        el("browserMicStatus").textContent = "Connected";
         var formats = [
           "audio/webm;codecs=opus", "audio/webm",
           "audio/ogg;codecs=opus", "audio/mp4"
@@ -447,6 +473,9 @@
         mediaRecorder.onerror = function (event) {
           el("voiceCaptureStatus").textContent =
             "Microphone recording error: " + (event.error ? event.error.message : "unknown error");
+          el("voiceSessionStatus").textContent = "Error";
+          el("safetyRejectionStatus").textContent =
+            event.error ? event.error.message : "Microphone recording error";
           el("voiceRecordStart").disabled = false;
           el("voiceRecordStop").disabled = true;
           stopMicrophoneTracks();
@@ -458,13 +487,17 @@
           stopMicrophoneTracks();
           if (!blob.size) {
             el("voiceCaptureStatus").textContent = "No audio was captured.";
+            el("voiceSessionStatus").textContent = "Error";
             return;
           }
           if (blob.size > 20 * 1024 * 1024) {
             el("voiceCaptureStatus").textContent = "Audio exceeds the 20 MB limit.";
+            el("voiceSessionStatus").textContent = "Error";
             return;
           }
           var mediaType = (blob.type || "audio/webm").split(";")[0];
+          var requestStartedAt = performance.now();
+          el("voiceSessionStatus").textContent = "Transcribing";
           el("voiceCaptureStatus").textContent =
             "Uploading audio for automatic speech-language detection…";
           apiFetch("/api/voice/transcribe", {
@@ -482,25 +515,42 @@
             el("assistantText").value = data.transcript || "";
             el("assistantReply").textContent = data.reply || "No response";
             lastAssistantReply = data.reply || "";
+            el("voiceSessionStatus").textContent = "Idle";
+            el("detectedLanguageStatus").textContent =
+              data.language || "Provider did not report";
+            el("audioLatencyStatus").textContent =
+              Math.round(performance.now() - requestStartedAt) + " ms (upload + STT)";
             el("voiceCaptureStatus").textContent =
               "Transcript: " + (data.transcript || "");
             if (data.command_result) {
               var result = data.command_result;
+              showCommandDecision(result);
               logLine(el("cmdLog"), !!result.accepted, "voice",
                 result.detail || result.reason || (result.accepted ? "accepted" : "rejected"));
+            } else {
+              showCommandDecision(null);
+            }
+            if (typeof state.voiceStatusRefresh === "function") {
+              state.voiceStatusRefresh();
             }
           }).catch(function (error) {
             el("voiceCaptureStatus").textContent =
               "Speech-to-text failed: " + error.message;
+            el("voiceSessionStatus").textContent = "Error";
+            el("safetyRejectionStatus").textContent = error.message;
           });
         };
         mediaRecorder.start(500);
         el("voiceRecordStart").disabled = true;
         el("voiceRecordStop").disabled = false;
+        el("voiceSessionStatus").textContent = "Listening";
         el("voiceCaptureStatus").textContent = "Recording microphone audio…";
       } catch (error) {
         el("voiceCaptureStatus").textContent =
           "Microphone unavailable: " + error.message;
+        el("browserMicStatus").textContent = "Unavailable";
+        el("voiceSessionStatus").textContent = "Error";
+        el("safetyRejectionStatus").textContent = error.message;
         stopMicrophoneTracks();
       }
     });
@@ -509,6 +559,7 @@
       if (mediaRecorder && mediaRecorder.state !== "inactive") {
         el("voiceRecordStop").disabled = true;
         el("voiceRecordStart").disabled = false;
+        el("voiceSessionStatus").textContent = "Transcribing";
         mediaRecorder.stop();
       }
     });
@@ -518,12 +569,15 @@
       if (!reply || !window.speechSynthesis || !window.SpeechSynthesisUtterance) {
         el("voiceCaptureStatus").textContent =
           "Browser text-to-speech is not available.";
+        el("browserSpeakerStatus").textContent = "Unavailable";
         return;
       }
       window.speechSynthesis.cancel();
       var utterance = new SpeechSynthesisUtterance(reply);
       utterance.lang = navigator.language || "en-US";
       window.speechSynthesis.speak(utterance);
+      el("browserSpeakerStatus").textContent =
+        "Browser API available; physical output not verified";
     });
 
     el("assistantSendBtn").addEventListener("click", sendAssistantText);
@@ -534,8 +588,12 @@
       apiFetch("/api/ai/status")
         .then(function (response) { return response.ok ? response.json() : null; })
         .then(function (data) {
-          if (!data) return;
+          if (!data) {
+            el("aiProviderStatus").textContent = "Status unavailable";
+            return;
+          }
           if (!data.available) {
+            el("aiProviderStatus").textContent = "Not configured";
             el("assistantReply").textContent =
               "Cloud AI is not configured. Set OPENAI_API_KEY or GOOGLE_AI_API_KEY in .env.";
             return;
@@ -545,10 +603,64 @@
             providerLabel += "; fallback: " + data.fallback_providers.join(", ");
           }
           if (data.last_provider) providerLabel += "; last successful: " + data.last_provider;
+          el("aiProviderStatus").textContent = providerLabel;
           el("assistantReply").textContent =
             "Cloud AI configured (" + providerLabel + ", text only).";
-        }).catch(function () {});
+        }).catch(function () {
+          el("aiProviderStatus").textContent = "Status unavailable";
+        });
     };
+    state.voiceStatusRefresh = function () {
+      if (!state.authenticated) return;
+      apiFetch("/api/voice/status")
+        .then(function (response) {
+          return response.ok ? response.json() : Promise.reject(new Error("HTTP " + response.status));
+        })
+        .then(function (data) {
+          var audio = data.embedded_audio || {};
+          el("embeddedMicStatus").textContent =
+            "Mic: " + (audio.microphone || "unknown") +
+            "; speaker: " + (audio.speaker || "unknown");
+          el("audioCodecStatus").textContent =
+            (audio.codec || "unknown") + "; wake word: " +
+            (audio.wake_word || "unknown");
+          el("speechRecognitionStatus").textContent =
+            data.speech_to_text_configured ? "OpenAI STT configured" : "STT not configured";
+          if (!data.voice_service_available) {
+            el("speechRecognitionStatus").textContent = "Voice service unavailable";
+          }
+        })
+        .catch(function () {
+          el("speechRecognitionStatus").textContent = "Status unavailable";
+        });
+      apiFetch("/api/mcp/status")
+        .then(function (response) {
+          return response.ok ? response.json() : Promise.reject(new Error("HTTP " + response.status));
+        })
+        .then(function (data) {
+          var activity = data.recent_activity || [];
+          if (!activity.length) {
+            el("mcpActivityStatus").textContent = "No recent tool activity";
+            return;
+          }
+          var last = activity[activity.length - 1];
+          el("mcpActivityStatus").textContent = last.tool + ": " + last.outcome;
+          if (last.outcome === "rejected") {
+            el("safetyRejectionStatus").textContent = last.detail || "Safety or policy rejection";
+          }
+        })
+        .catch(function () {
+          el("mcpActivityStatus").textContent = "Status unavailable";
+        });
+    };
+    el("browserMicStatus").textContent =
+      navigator.mediaDevices && navigator.mediaDevices.getUserMedia
+        ? "Permission required"
+        : "Unsupported";
+    el("browserSpeakerStatus").textContent =
+      window.speechSynthesis && window.SpeechSynthesisUtterance
+        ? "Browser API available; physical output not verified"
+        : "Unavailable";
     state.aiRefresh();
   }
 

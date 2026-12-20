@@ -12,7 +12,7 @@ src/core/                       state machine, event log, held command, watchdog
 src/sensors/ src/motors/        feature modules (portable C++)
 src/fire_system/ src/navigation/
 src/safety/ src/diagnostics/
-src/telemetry/ src/gsm/ src/connectivity/
+src/telemetry/ src/gsm/ src/connectivity/ src/audio/
         |
 src/hal/                        GPIO, analog, PWM, servo, UART, timing, watchdog
         |
@@ -54,6 +54,13 @@ firmware never falls back silently to another board's pin map.
 
 `VYRON_PIN_NONE` is a safe no-op in every HAL call, so an optional sensor that
 is not wired never causes a bus access.
+
+`audio/AudioSubsystem` currently provides hardware-neutral format validation,
+bounded PCM storage/downmix, energy VAD and fail-closed session state. Host
+tests exercise these foundations only. It is not connected to the firmware
+orchestrator/HAL and provides no I2S, DMA, codec, wake-word, Opus, network
+transport or board pin configuration. Do not treat it as audio hardware
+support.
 
 ## Profiles
 
