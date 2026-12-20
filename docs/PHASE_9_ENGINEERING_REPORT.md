@@ -12,14 +12,17 @@ no new physical capabilities.
 |---|---|
 | Starting `origin/main` and Phase 9 base | `47106337e6fa61b91b9b2f9b41db0dd2bc025fca632f5ca32bcbb9db56d8fd7b` |
 | Phase 9 branch | `phase9/completion`, based directly on the starting SHA |
-| Local `main` | `0d4e41367400284e1d5325a3289f1ccd37b456647b3eb76504bb077bb12462cb`; stale by six commits and left untouched |
-| Ending Phase 9 commit | The report-containing PR head; exact SHA is recorded in the delivery/PR metadata because this file is part of that commit |
+| Initial local `main` at Phase 9 start | `0d4e41367400284e1d5325a3289f1ccd37b456647b3eb76504bb077bb12462cb`; stale by six commits and left untouched |
+| Phase 9 branch head | `61f79cfa58574840a3a0d69263344b4768f878ef7ca9730112b3fdf3df47391f` |
+| Ending Phase 9 integration commit on `main` | `e523c4a2a9e3a57702ec989bc423756a7a7eb419cb3036e589ca4d8234afd151` |
 | Phase 8 merge | Included in starting `main` through PR #2 |
 
 The original SHA-1 checkout and complete recovery backup were not available in
 this environment. No claim is made that its unique changes were compared or
 preserved. The previous Phase 7 report describes the historical gap. Phase 9
-did not rewrite or push `main`, force-push, or delete recovery artifacts.
+was pushed through PR #3; the repository owner merged it at the integration
+commit above. The agent did not directly modify `main`, force-push, rewrite
+history, or delete recovery artifacts.
 
 ## Repository state and preservation
 
@@ -124,15 +127,14 @@ toolchain versions and exact memory figures are in
 ## CI
 
 GitHub Actions runs
-[50645500538](https://github.com/shajeduzzamanenan992008inc/VYRON-X-AI-Powered-Fire-Fighting-Car/actions/runs/50645500538)
-and
-[50661179725](https://github.com/shajeduzzamanenan992008inc/VYRON-X-AI-Powered-Fire-Fighting-Car/actions/runs/50661179725)
+[50645500538](https://github.com/shajeduzzamanenan992008inc/VYRON-X-AI-Powered-Fire-Fighting-Car/actions/runs/50645500538),
+[50661179725](https://github.com/shajeduzzamanenan992008inc/VYRON-X-AI-Powered-Fire-Fighting-Car/actions/runs/50661179725), and
+[50661550012](https://github.com/shajeduzzamanenan992008inc/VYRON-X-AI-Powered-Fire-Fighting-Car/actions/runs/50661550012)
 failed all eight jobs before any steps were recorded. Their account-level
 cause was not independently exposed by the run metadata. Earlier run #63 was
 explicitly blocked by billing/spending admission before runner startup; the
-same admission issue is plausible but not confirmed for these two runs. These
-CI results are not counted as software test failures or feature-completion
-evidence.
+same admission issue is plausible but not confirmed for the three runs above.
+They are not counted as software test failures or feature-completion evidence.
 
 ## Dependency-aware remaining-work plan
 
@@ -162,5 +164,6 @@ software builds and tests across all six configured targets. It does **not**
 complete the hardware-dependent voice, fire-classification, autonomous
 driving, automatic suppression, cellular audio, or live cloud/messaging
 requirements. The completion score remains **59/100**. The report-containing
-commit and pull request head are the delivery endpoint; `main` is not changed
-by this branch.
+branch was merged through PR #3 by the repository owner; the exact branch and
+merge commit SHAs are recorded above. The report correction after that merge
+is documentation-only.
