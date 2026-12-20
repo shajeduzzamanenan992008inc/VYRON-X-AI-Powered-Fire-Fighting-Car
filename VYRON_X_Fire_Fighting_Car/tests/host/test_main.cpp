@@ -8,6 +8,7 @@
 
 #include "Arduino.h"
 
+#include "../../src/audio/AudioSubsystem.h"
 #include "../../src/boards/CapabilityRegistry.h"
 #include "../../src/config/BoardConfig.h"
 #include "../../src/config/FeatureConfig.h"
@@ -759,6 +760,179 @@ void testNozzleServo() {
   CHECK(!detached.setAngle(90));
 }
 
+class MockAudioDevice : public vyron::audio::AudioDevice {
+ public:
+  explicit MockAudioDevice(const vyron::audio::Capabilities& capabilities)
+      : beginError_(vyron::audio::Error::None),
+        captureError_(vyron::audio::Error::None),
+        playbackError_(vyron::audio::Error::None),
+        capabilities_(capabilities), initialized_(false) {}
+
+  vyron::audio::Capabilities capabilities() const override {
+    return capabilities_;
+  }
+
+  vyron::audio::Error begin(const vyron::audio::AudioFormat& input,
+                            const vyron::audio::AudioFormat& output) override {
+    if (beginError_ != vyron::audio::Error::None) return beginError_;
+    if (!input.valid() || !output.valid()) {
+      return vyron::audio::Error::InvalidFormat;
+    }
+    initialized_ = true;
+    return vyron::audio::Error::None;
+  }
+
+  vyron::audio::Error capture(int16_t* output, size_t capacity,
+                              size_t& sampleCount) override {
+    sampleCount = 0;
+    if (!initialized_) return vyron::audio::Error::DeviceFailure;
+    if (!capabilities_.microphone) return vyron::audio::Error::InputUnavailable;
+    if (captureError_ != vyron::audio::Error::None) return captureError_;
+    if (!output || capacity == 0) return vyron::audio::Error::InvalidArgument;
+    for (size_t i = 0; i < capacity; ++i) output[i] = 0;
+    sampleCount = capacity;
+    return vyron::audio::Error::None;
+  }
+
+  vyron::audio::Error playback(const int16_t*, size_t sampleCount) override {
+    if (!initialized_) return vyron::audio::Error::DeviceFailure;
+    if (!capabilities_.speaker) return vyron::audio::Error::OutputUnavailable;
+    if (playbackError_ != vyron::audio::Error::None) return playbackError_;
+    return sampleCount ? vyron::audio::Error::None
+                       : vyron::audio::Error::InvalidArgument;
+  }
+
+  void shutdown() override { initialized_ = false; }
+
+  vyron::audio::Error beginError_;
+  vyron::audio::Error captureError_;
+  vyron::audio::Error playbackError_;
+
+ private:
+  vyron::audio::Capabilities capabilities_;
+  bool initialized_;
+};
+
+void testAudioSubsystem() {
+  using namespace vyron::audio;
+
+  AudioFormat mono;
+  mono.sampleRateHz = 16000;
+  mono.channels = 1;
+  mono.frameDurationMs = 20;
+  CHECK(mono.valid());
+  CHECK_EQ(mono.frameSamples(), static_cast<size_t>(320));
+
+  AudioFormat unsupportedRate = mono;
+  unsupportedRate.sampleRateHz = 11025;
+  CHECK(!unsupportedRate.valid());
+  CHECK(!mono.matches(unsupportedRate));
+
+  const int16_t stereo[] = {1000, 2000, -1000, -2000};
+  int16_t mixed[2] = {0, 0};
+  size_t mixedCount = 0;
+  PcmFrame frame = {stereo, 4, 16000, 2};
+  CHECK(downmixToMono(frame, 16000, mixed, 2, mixedCount) == Error::None);
+  CHECK_EQ(mixedCount, static_cast<size_t>(2));
+  CHECK_EQ(mixed[0], static_cast<int16_t>(1500));
+  CHECK_EQ(mixed[1], static_cast<int16_t>(-1500));
+  CHECK(downmixToMono(frame, 8000, mixed, 2, mixedCount) ==
+        Error::SampleRateMismatch);
+  CHECK(downmixToMono(frame, 16000, mixed, 1, mixedCount) ==
+        Error::OutputTooSmall);
+
+  PcmRingBuffer<4> buffer;
+  const int16_t first[] = {1, 2, 3};
+  const int16_t second[] = {4, 5, 6};
+  CHECK(buffer.push(first, 3));
+  int16_t drained[4] = {0, 0, 0, 0};
+  size_t drainedCount = 0;
+  CHECK(buffer.pop(drained, 2, drainedCount));
+  CHECK_EQ(drainedCount, static_cast<size_t>(2));
+  CHECK_EQ(drained[0], static_cast<int16_t>(1));
+  CHECK_EQ(drained[1], static_cast<int16_t>(2));
+  CHECK(buffer.push(second, 3));
+  CHECK(!buffer.push(second, 1));
+  CHECK_EQ(buffer.overflowCount(), 1u);
+  CHECK(buffer.pop(drained, 4, drainedCount));
+  CHECK_EQ(drainedCount, static_cast<size_t>(4));
+  CHECK_EQ(drained[0], static_cast<int16_t>(3));
+  CHECK_EQ(drained[1], static_cast<int16_t>(4));
+  CHECK_EQ(drained[2], static_cast<int16_t>(5));
+  CHECK_EQ(drained[3], static_cast<int16_t>(6));
+
+  EnergyVad vad(900, 2, 2);
+  const int16_t quiet[] = {0, 0, 0, 0};
+  const int16_t loud[] = {1200, -1200, 1200, -1200};
+  CHECK(!vad.update(loud, 4));
+  CHECK(vad.update(loud, 4));
+  CHECK(vad.update(quiet, 4));
+  CHECK(!vad.update(quiet, 4));
+  vad.reset();
+  CHECK(!vad.speaking());
+
+  Capabilities unavailable;
+  VoiceSession session;
+  CHECK(!session.start(unavailable));
+  CHECK(session.state() == SessionState::Failed);
+  CHECK(session.error() == Error::InputUnavailable);
+
+  Capabilities noCodec;
+  noCodec.microphone = true;
+  CHECK(!session.start(noCodec));
+  CHECK(session.error() == Error::CodecUnavailable);
+
+  Capabilities inputOnly;
+  inputOnly.microphone = true;
+  inputOnly.codec = true;
+  CHECK(session.start(inputOnly));
+  CHECK(session.stopCapture());
+  CHECK(!session.startPlayback());
+  CHECK(session.error() == Error::OutputUnavailable);
+
+  Capabilities duplex;
+  duplex.microphone = true;
+  duplex.speaker = true;
+  duplex.codec = true;
+  CHECK(session.start(duplex));
+  CHECK(session.stopCapture());
+  CHECK(session.startPlayback());
+  session.networkLost();
+  CHECK(session.state() == SessionState::Failed);
+  CHECK(session.error() == Error::NetworkUnavailable);
+
+  CHECK(session.start(duplex));
+  session.cancel();
+  CHECK(session.state() == SessionState::Cancelled);
+  CHECK(session.error() == Error::Cancelled);
+
+  MockAudioDevice mock(duplex);
+  CHECK(mock.capabilities().microphone);
+  CHECK(mock.begin(mono, mono) == Error::None);
+  int16_t captured[4] = {1, 1, 1, 1};
+  size_t capturedCount = 0;
+  CHECK(mock.capture(captured, 4, capturedCount) == Error::None);
+  CHECK_EQ(capturedCount, static_cast<size_t>(4));
+  CHECK_EQ(captured[0], static_cast<int16_t>(0));
+  CHECK(mock.playback(captured, capturedCount) == Error::None);
+  mock.shutdown();
+  CHECK(mock.capture(captured, 4, capturedCount) == Error::DeviceFailure);
+
+  MockAudioDevice unplugged(inputOnly);
+  CHECK(unplugged.begin(mono, mono) == Error::None);
+  CHECK(unplugged.playback(captured, 1) == Error::OutputUnavailable);
+  Capabilities speakerOnly;
+  speakerOnly.speaker = true;
+  speakerOnly.codec = true;
+  MockAudioDevice unpluggedMic(speakerOnly);
+  CHECK(unpluggedMic.begin(mono, mono) == Error::None);
+  CHECK(unpluggedMic.capture(captured, 4, capturedCount) ==
+        Error::InputUnavailable);
+  MockAudioDevice codecFailure(duplex);
+  codecFailure.beginError_ = Error::CodecUnavailable;
+  CHECK(codecFailure.begin(mono, mono) == Error::CodecUnavailable);
+}
+
 void testPhoneNumberRules() {
   using namespace vyron;
   CHECK(!cfg::validPhoneNumber(""));
@@ -790,6 +964,7 @@ int main() {
   testHeldCommandTimeout();
   testSensorValidation();
   testNozzleServo();
+  testAudioSubsystem();
   testPhoneNumberRules();
 
   printf("%d checks, %d failure(s)\n", g_checks, g_failures);

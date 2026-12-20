@@ -77,9 +77,9 @@ Statuses used: **IMPLEMENTED**, **INTEGRATED**, **AUTOMATED_TESTED**, **HARDWARE
 | AUTONOMOUS drive mode | BLOCKED, NOT_IMPLEMENTED | Refused by platform `SafetyGate` and firmware with `NOT_IMPLEMENTED` / `AUTONOMOUS_NOT_IMPLEMENTED` |
 | Nozzle angle control | INTEGRATED, AUTOMATED_TESTED | `NOZZLE_SET` bounded 50..110; `NozzleServo::setAngle` holds commanded angle; host + console tests. Hardware not verified |
 | Fire detection and suppression safety | IMPLEMENTED, AUTOMATED_TESTED | Flame debounce/confirmation/stuck detection, gas alarm, pump runtime/cooldown/tank limits; automatic water discharge intentionally blocked without fire-class validation |
-| XiaoZhi-compatible MCP adapter | INTEGRATED, AUTOMATED_TESTED | MCP 2024-11-05 JSON-RPC `initialize`, `tools/list` and `tools/call` expose status, typed Hub commands, unauthorised voice queries and redacted camera status. Authenticated session + CSRF required; commands retain `SafetyGate`. XiaoZhi firmware/WebSocket/Opus codec and hardware are not integrated or verified |
+| XiaoZhi-compatible MCP adapter | INTEGRATED, AUTOMATED_TESTED | MCP 2024-11-05 `initialize`, `tools/list` and `tools/call` expose up to nine real services, including telemetry-derived health/sensor reads; optional voice/camera tools are filtered by service availability. Authenticated legacy SSE transport and structured response delivery verified with the official Python SDK; strict schemas, replay/rate controls and Hub/SafetyGate authority. XiaoZhi firmware/WebSocket/Opus codec and hardware are not integrated or verified |
 | AI text, telemetry context, multilingual intent | INTEGRATED, AUTOMATED_TESTED | OpenAI/Gemini provider, Gemini-first automatic text/vision fallback, Bengali/English keywords, language detection, safety-gated commands; fallback and failures tested with fake transports, live provider calls not verified |
-| Speech-to-text, camera vision advisory | INTEGRATED, AUTOMATED_TESTED | Real-CRLF multipart audio request, advisory-only image analysis; live API keys and camera hardware not verified |
+| Browser speech-to-text, camera vision advisory | INTEGRATED, AUTOMATED_TESTED | One-shot browser recording with OpenAI STT and advisory-only image analysis; live API keys and camera hardware not verified. No embedded microphone, streaming voice session, wake word, speech-provider failover, or broad language coverage is established |
 | Camera preview/recording and recordings lifecycle | IMPLEMENTED, AUTOMATED_TESTED | FFmpeg gateway, authenticated frame/media, delete via media sync; no physical camera verification |
 | Archive, export, delete and Supabase sync | IMPLEMENTED, AUTOMATED_TESTED | SQLite WAL archive, search/export/confirmed delete, optional private key validation and upload worker; live Supabase not verified |
 | Telegram and WhatsApp | IMPLEMENTED, AUTOMATED_TESTED | Allowlisted chat/sender commands through Hub/SafetyGate, HMAC webhook check, alert workers; no live credentials verified |
@@ -89,6 +89,7 @@ Statuses used: **IMPLEMENTED**, **INTEGRATED**, **AUTOMATED_TESTED**, **HARDWARE
 | Embedded ESP32 dashboard authentication | PARTIALLY_IMPLEMENTED | Token sent in `X-VYRON-Token`, not URL or browser storage; firmware dashboard has no TLS/session expiry and is restricted to a trusted isolated WLAN |
 | Dashboard controls | INTEGRATED, AUTOMATED_TESTED | Controls use authenticated API endpoints and show acknowledgement/status; telemetry freshness is visible; no fresh browser visual check in Phase 4 |
 | Physical board support (all six targets) | PARTIALLY_IMPLEMENTED | Capability registry and historical six-target build figures exist. ESP32-S3/ESP32/GIGA/Mega/UNO/Nano builds were not rerun in Phase 4; no physical board has been verified |
+| Embedded audio foundation | PARTIALLY_IMPLEMENTED, AUTOMATED_TESTED | Host-tested fixed-capacity PCM ring buffer, format/downmix validation, energy VAD and fail-closed voice-session state. No board driver, I2S/DMA configuration, codec, wake-word model, Opus path, pinout, or physical audio capture/playback |
 
 ## Phase 4 weighted completion score
 
@@ -117,3 +118,19 @@ syntax check and `git diff --check` passed. Firmware host tests and six-board
 builds could not run because this environment lacks C/C++ compilers,
 `arduino-cli`, PlatformIO and board cores. No live-service or hardware-verified
 claim is made.
+
+## Phase 8 verification update
+
+The conservative feature score remains **59/100**. Phase 8 added protocol
+interoperability and host-only audio groundwork; these harden existing platform
+features but do not establish new physical board, microphone, codec, wake-word,
+or offline speech capabilities and therefore do not earn feature-score points.
+CI run #63 was blocked by GitHub billing admission before a runner started; it
+is reported separately and is not included in the feature score.
+
+In the Phase 8 integration environment, all 241 platform tests and 284 firmware
+host checks passed. The official MCP Python SDK completed an authenticated
+2024-11-05 initialize/list/call round trip. ESP32-S3 and the other board builds
+were not rerun; no physical hardware or live speech/AI credentials were
+verified. The specific hardware limits and GitHub CI evidence are recorded in
+`docs/PHASE_8_FINAL_ENGINEERING_REPORT.md` and the Phase 8 audit reports.

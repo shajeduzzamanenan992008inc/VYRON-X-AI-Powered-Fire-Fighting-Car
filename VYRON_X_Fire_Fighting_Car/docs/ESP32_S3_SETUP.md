@@ -85,3 +85,14 @@ well.
 | Upload fails | Wrong port or boot mode | Hold BOOT, tap RESET, retry at 115200 |
 | Reset when motors start | Supply sag / noise | Bulk capacitor, separate logic supply |
 | Dashboard 401 | Missing/wrong token | Open `/` and enter the configured `DASHBOARD_TOKEN` in the dashboard |
+
+## 8. Voice/audio capability status
+
+The repository does not identify a microphone, speaker, codec board or verified
+ESP32-S3 audio pinout. `src/audio/AudioSubsystem` is a hardware-neutral,
+host-tested foundation only; it is not initialized by the sketch and does not
+capture or play audio. I2S pins, DMA settings, task priority, codec drivers,
+wake-word processing and Opus support are therefore **not configured or
+verified**. Do not wire a module based on guessed pins or advertise embedded
+voice support. Identify the exact board and its codec/microphone/speaker
+datasheets before implementing a board adapter and physical validation.
