@@ -16,6 +16,7 @@
 #include "../../src/core/CommandGate.h"
 #include "../../src/core/EventLog.h"
 #include "../../src/core/StateMachine.h"
+#include "../../src/diagnostics/Diagnostics.h"
 #include "../../src/fire_system/SuppressionController.h"
 #include "../../src/gsm/GsmModule.h"
 #include "../../src/navigation/Navigator.h"
@@ -565,6 +566,31 @@ void testGsmIncoming() {
   gsm2.update(8000);  // beyond ring timeout
   CHECK(!gsm2.incomingCall());
   CHECK(strcmp(gsm2.lastError(), "CALL_NO_ANSWER") == 0);
+
+  // A ring that starts at millis()==0 still has a live timeout.
+  GsmModule gsm3;
+  GsmConfig zeroConfig = config;
+  zeroConfig.bootMs = 0;
+  zeroConfig.ringTimeoutMs = 5000;
+  gsm3.begin(&serial, "+8801712345678", zeroConfig);
+  gsm3.update(0);
+  gsm3.handleLine("OK", 0);
+  gsm3.update(0);
+  gsm3.handleLine("OK", 0);
+  gsm3.update(0);
+  gsm3.handleLine("+CSQ: 18,0", 0);
+  gsm3.handleLine("OK", 0);
+  gsm3.update(0);
+  gsm3.handleLine("+CREG: 0,1", 0);
+  gsm3.handleLine("OK", 0);
+  gsm3.update(0);
+  CHECK(gsm3.ready());
+  gsm3.handleLine("RING", 0);
+  gsm3.update(0);
+  CHECK(gsm3.incomingCall());
+  gsm3.update(5000);
+  CHECK(!gsm3.incomingCall());
+  CHECK(strcmp(gsm3.lastError(), "CALL_NO_ANSWER") == 0);
 }
 
 void testCapabilityRegistry() {
@@ -594,6 +620,36 @@ void testCapabilityRegistry() {
 
   CHECK(strcmp(featureName(Feature::FlameSensing), "flame_sensing") == 0);
   CHECK(strcmp(statusName(CapabilityStatus::NotVerified), "NOT_VERIFIED") == 0);
+}
+
+void testDiagnostics() {
+  using namespace vyron;
+  Diagnostics diagnostics;
+  SelfTestInputs inputs;
+  inputs.pinMapValid = true;
+  inputs.flamePinsConfigured = true;
+  inputs.gasPinConfigured = true;
+  inputs.motorOutputsSafe = true;
+  inputs.servoAttached = true;
+  inputs.pumpOutputSafe = true;
+  inputs.gsmReady = true;
+  inputs.gsmRegistered = true;
+  inputs.gsmNumberValid = true;
+  inputs.batteryValid = true;
+  inputs.batteryVoltage = 12.0f;
+  inputs.tankValid = true;
+  diagnostics.run(inputs, 1234);
+
+  CHECK_EQ(diagnostics.count(), 13);
+  CHECK_EQ(diagnostics.failures(), 0);
+  CHECK_EQ(diagnostics.warnings(), 0);
+  CHECK_EQ(diagnostics.ranAt(), 1234u);
+
+  FakeSerial output;
+  diagnostics.print(output);
+  CHECK(strstr(output.buffer(), "SELFTEST: 13 item(s), 0 fail, 0 warn") != nullptr);
+  CHECK(strstr(output.buffer(), "[D01] PASS Controller boot") != nullptr);
+  CHECK(strstr(output.buffer(), "[D13] PASS Fault register clear") != nullptr);
 }
 
 void testFeatureCompileFlags() {
@@ -958,6 +1014,7 @@ int main() {
   testGsm();
   testGsmIncoming();
   testCapabilityRegistry();
+  testDiagnostics();
   testFeatureCompileFlags();
   testPinMapValidation();
   testMotorPwmDirections();

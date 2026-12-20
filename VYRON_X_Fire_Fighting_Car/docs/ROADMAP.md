@@ -6,7 +6,7 @@ Hardware-dependent items are marked optional.
 ## Implemented (this version)
 
 - Universal firmware with six board adapters: ESP32-S3, ESP32, GIGA R1 WiFi,
-  Mega 2560, UNO R3 and Nano Classic (all six build).
+  Mega 2560, UNO R3 and Nano Classic (all six freshly compiled in Phase 9).
 - Hardware abstraction layer; shared logic contains no board API calls.
 - Compile-time board detection with explicit rejection of unknown targets.
 - Capability registry printed at boot and checked by tests.
@@ -24,7 +24,13 @@ Hardware-dependent items are marked optional.
 - Startup self-test D01–D13, including pin map validation.
 - Event log and periodic serial telemetry (FULL profile only).
 - Expiring manual commands (1.2 s communication timeout).
-- Host unit tests (153 checks).
+- Host unit tests (295 checks; host/simulator only).
+- Host-tested, bounded PCM audio/VAD/session foundation; no board driver or
+  physical audio path.
+- Authenticated MCP adapter in the platform, with commands still gated by Hub
+  and SafetyGate; no embedded XiaoZhi firmware or audio transport.
+- Compact-board diagnostic memory reduction and SIM800L ring-timeout
+  regression fix, covered by host tests.
 - Full documentation set and measured build report.
 
 ## Optional hardware, supported when fitted
@@ -45,7 +51,7 @@ Hardware-dependent items are marked optional.
 | Motor encoder feedback | Requires encoders; driver has none |
 | Wi-Fi OTA update with signature check | Needs a secure boot/rollback design; unsafe to ship half-done |
 | BLE manual control | Dashboard covers supervised control; BLE adds a second attack surface |
-| Camera / vision fire detection | Would be a separate compute unit |
+| Validated fire detection / automatic suppression | No model, evaluation set, confirmed camera hardware or independent classification safety checks |
 | Multi-sensor fusion / mapping | Requires range sensors and a map layer |
 | Fire-type classification | Requires calibrated sensors and a validated model |
 
@@ -77,3 +83,19 @@ Hardware-dependent items are marked optional.
   beyond the configured freshness window.
 - These restrictions must not be removed merely to make a demonstration
   appear autonomous.
+
+## Phase 9 evidence and blocked work
+
+The six firmware targets compile with the Phase 9 toolchain; 295 host checks
+and 241 platform tests pass. These results establish compile and software-test
+evidence only. No physical board, camera, codec, modem, pump or vehicle was
+available. Autonomous motion and automatic water discharge remain disabled.
+
+Remaining work is dependency ordered: identify the exact target board and
+peripherals/pinouts; validate electrical and fail-safe behavior on a bench;
+select licensed fire-model assets and an evaluation dataset before enabling
+classification; then integrate only provider and cloud paths with available
+credentials and end-to-end tests. Hardware-specific audio, call routing,
+perception and actuator automation must remain unenabled until their physical
+interfaces and safety tests are verified. See the Phase 9 engineering report
+for the full evidence matrix and blockers.

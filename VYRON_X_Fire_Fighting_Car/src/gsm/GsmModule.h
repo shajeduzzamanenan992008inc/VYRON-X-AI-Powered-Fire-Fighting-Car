@@ -119,6 +119,7 @@ class GsmModule {
   bool callActive_ = false;
   bool hasAlert_ = false;
   bool incomingCall_ = false;
+  bool ringTimerActive_ = false;
   uint32_t ringStartedAt_ = 0;
   char callerId_[32] = {0};
   char lastDtmf_ = 0;

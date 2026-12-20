@@ -2,8 +2,9 @@
 
 One firmware, six board targets. ESP32-S3 is the primary platform.
 Developed in the **Arduino IDE** and buildable with **arduino-cli**. The build
-figures below are the repository's historical recorded results; they were not
-reproduced in the Phase 8 environment.
+figures below were reproduced during Phase 9 with Arduino CLI 1.6.1 and the
+documented board cores. A successful compile does not verify physical wiring
+or hardware operation.
 
 > **Prototype, not a certified appliance.** VYRON-X is an experimental
 > engineering platform. It does not replace a fire extinguisher, a certified
@@ -11,19 +12,21 @@ reproduced in the Phase 8 environment.
 > fire. Never use water on live electrical or flammable-liquid fires.
 > Read [docs/SAFETY.md](VYRON_X_Fire_Fighting_Car/docs/SAFETY.md) before power-up.
 
-## Supported boards (repository-recorded builds)
+## Supported boards (Phase 9 compile results)
 
 | Board | FQBN | Build | Flash | Static RAM | Profile |
 |---|---|---|---|---|---|
-| ESP32-S3 (primary) | `esp32:esp32:esp32s3` | **pass** | 1 026 398 B (78 %) | 49 420 B (15 %) | FULL |
-| ESP32 | `esp32:esp32:esp32` | **pass** | 1 033 867 B (78 %) | 51 364 B (15 %) | FULL |
-| Arduino GIGA R1 WiFi | `arduino:mbed_giga:giga` | **pass** | 139 208 B (7 %) | 49 016 B (9 %) | FULL |
-| Arduino Mega 2560 | `arduino:avr:mega` | **pass** | 26 924 B (10 %) | 2 662 B (32 %) | FULL |
-| Arduino UNO R3 | `arduino:avr:uno` | **pass** | 18 964 B (58 %) | 1 491 B (72 %) | COMPACT |
-| Arduino Nano Classic | `arduino:avr:nano` | **pass** | 18 976 B (61 %) | 1 503 B (73 %) | COMPACT |
+| ESP32-S3 (primary) | `esp32:esp32:esp32s3` | **pass** | 1 053 550 B (80 %) | 49 900 B (15 %) | FULL |
+| ESP32 | `esp32:esp32:esp32` | **pass** | 1 060 687 B (80 %) | 51 828 B (15 %) | FULL |
+| Arduino GIGA R1 WiFi | `arduino:mbed_giga:giga` | **pass** | 156 456 B (8 %) | 49 320 B (9 %) | FULL |
+| Arduino Mega 2560 | `arduino:avr:mega` | **pass** | 35 508 B (14 %) | 3 437 B (42 %) | FULL |
+| Arduino UNO R3 | `arduino:avr:uno` | **pass** | 25 408 B (79 %) | 1 682 B (82 %) | COMPACT |
+| Arduino Nano Classic | `arduino:avr:nano` | **pass** | 25 420 B (83 %) | 1 694 B (83 %) | COMPACT |
 
 Details and limitations: [docs/BOARD_COMPATIBILITY.md](VYRON_X_Fire_Fighting_Car/docs/BOARD_COMPATIBILITY.md).
 Feature-by-feature matrix: [docs/FEATURE_MATRIX.md](VYRON_X_Fire_Fighting_Car/docs/FEATURE_MATRIX.md).
+UNO and Nano retain only 366 B and 354 B of static RAM respectively; their
+runtime stack margin has not been validated on hardware.
 
 ## What it does
 

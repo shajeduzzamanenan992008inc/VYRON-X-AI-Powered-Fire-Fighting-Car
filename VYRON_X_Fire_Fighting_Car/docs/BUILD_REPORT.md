@@ -116,3 +116,27 @@ flash and the compact-only modules are excluded.
 - Firmware outgoing emergency calls are now disabled by default and covered
   by a host-test assertion; this C++ test could not be executed without a
   compiler.
+
+## Phase 9 fresh verification
+
+These builds use Arduino CLI 1.6.1, ESP32 core 4.0.0, AVR core 1.8.8,
+GIGA mbed core 4.6.0 and Servo 1.3.0. Builds ran in an isolated worktree
+containing the tracked Phase 9 changes, so unrelated untracked files in the
+main worktree were excluded. The host suite was compiled with g++ 16.2.0 and
+the Mega adapter; it is logic coverage, not hardware validation.
+
+| Board | FQBN | Result | Flash | Static RAM | Profile |
+|---|---|---|---|---|---|
+| ESP32-S3 | `esp32:esp32:esp32s3` | pass | 1 053 550 B / 1 310 720 B (80 %) | 49 900 B / 327 680 B (15 %) | FULL |
+| ESP32 | `esp32:esp32:esp32` | pass | 1 060 687 B / 1 310 720 B (80 %) | 51 828 B / 327 680 B (15 %) | FULL |
+| GIGA R1 WiFi | `arduino:mbed_giga:giga` | pass | 156 456 B / 1 966 080 B (8 %) | 49 320 B / 523 624 B (9 %) | FULL |
+| Mega 2560 | `arduino:avr:mega` | pass | 35 508 B / 253 952 B (14 %) | 3 437 B / 8 192 B (42 %) | FULL |
+| UNO R3 | `arduino:avr:uno` | pass | 25 408 B / 32 256 B (79 %) | 1 682 B / 2 048 B (82 %) | COMPACT |
+| Nano Classic | `arduino:avr:nano` | pass | 25 420 B / 30 720 B (83 %) | 1 694 B / 2 048 B (83 %) | COMPACT |
+
+Phase 9 host checks: **295 passed**. The platform suite had **241 tests
+passed**; `node --check platform/web/app.js` passed. No board, modem, pump,
+camera, audio codec, sensor harness or cloud/provider credential was available
+for physical or live-service verification. UNO and Nano have 366 B and 354 B
+of static RAM remaining, respectively; the CLI warns of low memory and runtime
+stack safety remains unverified.

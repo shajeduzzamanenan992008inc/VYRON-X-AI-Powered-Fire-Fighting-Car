@@ -8,12 +8,6 @@ namespace vyron {
 
 enum class CheckResult : uint8_t { Pass = 0, Warn, Fail, Skipped };
 
-struct DiagnosticItem {
-  const char* code = "";
-  const char* name = "";
-  CheckResult result = CheckResult::Skipped;
-};
-
 struct SelfTestInputs {
   bool pinMapValid = false;
   bool flamePinsConfigured = false;
@@ -45,14 +39,12 @@ class Diagnostics {
   uint8_t failures() const { return failures_; }
   uint8_t warnings() const { return warnings_; }
   uint8_t count() const { return count_; }
-  const DiagnosticItem& item(uint8_t index) const { return items_[index]; }
   uint32_t ranAt() const { return ranAt_; }
 
  private:
-  void add(const char* code, const char* name, CheckResult result);
-  static const char* resultName(CheckResult result);
+  void add(CheckResult result);
 
-  DiagnosticItem items_[13];
+  CheckResult items_[13];
   uint8_t count_ = 0;
   uint8_t failures_ = 0;
   uint8_t warnings_ = 0;

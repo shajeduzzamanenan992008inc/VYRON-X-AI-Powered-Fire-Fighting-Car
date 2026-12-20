@@ -15,6 +15,7 @@ SOURCES=(
   "$ROOT/src/boards/CapabilityRegistry.cpp"
   "$ROOT/src/audio/AudioSubsystem.cpp"
   "$ROOT/src/core/CommandGate.cpp"
+  "$ROOT/src/diagnostics/Diagnostics.cpp"
   "$ROOT/src/hal/GpioInterface.cpp"
   "$ROOT/src/core/StateMachine.cpp"
   "$ROOT/src/core/EventLog.cpp"

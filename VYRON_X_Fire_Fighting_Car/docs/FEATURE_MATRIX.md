@@ -134,3 +134,23 @@ host checks passed. The official MCP Python SDK completed an authenticated
 were not rerun; no physical hardware or live speech/AI credentials were
 verified. The specific hardware limits and GitHub CI evidence are recorded in
 `docs/PHASE_8_FINAL_ENGINEERING_REPORT.md` and the Phase 8 audit reports.
+
+## Phase 9 verification update
+
+The evidence-based score remains **59/100**. Phase 9 corrected AVR
+compatibility and reduced compact-profile memory use, fixed the SIM800L ring
+timeout when the timer begins at `millis() == 0`, and added focused regression
+coverage. These are reliability/buildability improvements to existing
+capabilities, not newly verified hardware features.
+
+All six board targets freshly compiled; exact sizes and tool versions are in
+[`BUILD_REPORT.md`](BUILD_REPORT.md). The firmware host suite passed **295
+checks**, the platform suite passed **241 tests**, and the dashboard JavaScript
+syntax check passed. The new host coverage confirms the time-zero ring timeout
+and preserves all 13 diagnostic rows. No physical board or connected
+peripheral was available. UNO and Nano retain just 366 B and 354 B of static
+RAM, with no runtime stack verification.
+
+The complete Phase 9 task evidence matrix, unverified integrations, CI
+admission status and dependency-aware remaining-work plan are in
+[`../../docs/PHASE_9_ENGINEERING_REPORT.md`](../../docs/PHASE_9_ENGINEERING_REPORT.md).

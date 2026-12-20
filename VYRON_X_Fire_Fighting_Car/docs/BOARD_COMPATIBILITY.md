@@ -1,29 +1,28 @@
 # Board Compatibility
 
-Every result below is a repository-recorded real compile with the versions in
-`BUILD_REPORT.md`. These builds were not reproduced in the Phase 3 environment,
-which had no Arduino/C++ toolchain. "Builds" means the firmware linked for that
-target; it does not mean the wiring or an actuator was tested on that board.
+Every result below is a fresh Phase 9 compile with the versions in
+`BUILD_REPORT.md`. "Builds" means the firmware linked for that target; it does
+not mean the wiring or an actuator was tested on that board.
 
 | Board | Adapter | Build | Host tests | Flash | Static RAM | Profile |
 |---|---|---|---|---|---|---|
-| ESP32-S3 | `src/boards/ESP32S3` | **Pass** | Pass (logic) | 1 026 398 B (78 %) | 49 420 B (15 %) | FULL |
-| ESP32 | `src/boards/ESP32` | **Pass** | Pass (logic) | 1 033 867 B (78 %) | 51 364 B (15 %) | FULL |
-| Arduino GIGA R1 WiFi | `src/boards/ArduinoGIGA` | **Pass** | Pass (logic) | 139 208 B (7 %) | 49 016 B (9 %) | FULL |
-| Mega 2560 | `src/boards/ArduinoMega` | **Pass** | Pass (logic) | 26 924 B (10 %) | 2 662 B (32 %) | FULL |
-| UNO R3 | `src/boards/ArduinoUNO` | **Pass** | Pass (logic) | 18 964 B (58 %) | 1 491 B (72 %) | COMPACT |
-| Nano Classic | `src/boards/ArduinoNano` | **Pass** | Pass (logic) | 18 976 B (61 %) | 1 503 B (73 %) | COMPACT |
+| ESP32-S3 | `src/boards/ESP32S3` | **Pass** | Pass (295 host checks) | 1 053 550 B (80 %) | 49 900 B (15 %) | FULL |
+| ESP32 | `src/boards/ESP32` | **Pass** | Pass (295 host checks) | 1 060 687 B (80 %) | 51 828 B (15 %) | FULL |
+| Arduino GIGA R1 WiFi | `src/boards/ArduinoGIGA` | **Pass** | Pass (295 host checks) | 156 456 B (8 %) | 49 320 B (9 %) | FULL |
+| Mega 2560 | `src/boards/ArduinoMega` | **Pass** | Pass (295 host checks) | 35 508 B (14 %) | 3 437 B (42 %) | FULL |
+| UNO R3 | `src/boards/ArduinoUNO` | **Pass** | Pass (295 host checks) | 25 408 B (79 %) | 1 682 B (82 %) | COMPACT |
+| Nano Classic | `src/boards/ArduinoNano` | **Pass** | Pass (295 host checks) | 25 420 B (83 %) | 1 694 B (83 %) | COMPACT |
 
-The recorded host tests build the logic with the Mega adapter. They are not a
-board build; see `TESTING.md`. Firmware build and physical verification remain
-separate evidence levels.
+The host tests build the logic with the Mega adapter. They are not a board
+build; see `TESTING.md`. Firmware compile and physical verification remain
+separate evidence levels. No physical board was connected during Phase 9.
 
 ## Per-board notes
 
 ### ESP32-S3 (primary)
 
 - Full profile, Wi-Fi dashboard, LEDC servo, hardware UART 1 for GSM.
-- Flash use is 78 % of the default 1.31 MB application partition. A smaller
+- Flash use is 80 % of the default 1.31 MB application partition. A smaller
   partition scheme will fail to link.
 - 3.3 V only. GPIO 1 is used for the battery divider; check your module.
 
@@ -50,8 +49,8 @@ separate evidence levels.
 ### Arduino Mega 2560
 
 - Servo 1.3.0 and the bundled SoftwareSerial (D2/D3). No Wi-Fi or Bluetooth.
-- 5 530 B of RAM remain for the stack. The deepest path is the SMS format plus
-  the status line.
+- 4 755 B of static RAM remain for the stack. The deepest path is the SMS
+  format plus the status line.
 
 ### Arduino UNO R3 and Nano Classic
 
@@ -63,8 +62,9 @@ separate evidence levels.
   (`drive_pwm=LIMITED`).
 - The servo library uses timer 1 on pin 13. It is the only servo in the system.
 - GSM and the Wi-Fi dashboard are not available. Alerts stay local.
-- 557 B (UNO) and 545 B (Nano) remain for the stack. Do not add large local
-  buffers.
+- 366 B (UNO) and 354 B (Nano) of static RAM remain for the stack. The compiler
+  warns of low memory; do not add large local buffers. Stack stability has not
+  been measured on physical boards.
 
 ## Meaning of the capability labels
 

@@ -1,9 +1,8 @@
 #ifndef VYRON_AUDIO_SUBSYSTEM_H
 #define VYRON_AUDIO_SUBSYSTEM_H
 
-#include <array>
-#include <cstddef>
-#include <cstdint>
+#include <stddef.h>
+#include <stdint.h>
 
 namespace vyron {
 namespace audio {
@@ -96,7 +95,7 @@ class PcmRingBuffer {
   uint32_t overflowCount() const { return overflowCount_; }
 
  private:
-  std::array<int16_t, Capacity> storage_{};
+  int16_t storage_[Capacity]{};
   size_t head_ = 0;
   size_t size_ = 0;
   uint32_t overflowCount_ = 0;
