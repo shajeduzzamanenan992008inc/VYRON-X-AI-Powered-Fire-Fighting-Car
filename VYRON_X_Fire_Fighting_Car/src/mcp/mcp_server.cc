@@ -1,3 +1,5 @@
+#if defined(ESP_PLATFORM) && !defined(ARDUINO)
+
 /*
  * MCP Server Implementation
  * Revisions: 2024-11-05 (legacy) and 2026-07-28 (per-request metadata)
@@ -85,6 +87,7 @@ constexpr const char* kClientCapabilities = "io.modelcontextprotocol/clientCapab
 constexpr const char* kVisionExtension = "me.xiaozhi/vision";
 constexpr const char* kModernVersion = "2026-07-28";
 constexpr const char* kSupportedVersions = R"(["2026-07-28","2024-11-05"])";
+constexpr size_t kMaxMcpRequestBytes = 8192;
 
 std::string JsonString(const char* value) {
     CJsonUniquePtr string(cJSON_CreateString(value));
@@ -138,27 +141,34 @@ bool ValidVisionConfig(const McpRequestContext::VisionConfig& vision) {
 }
 }  // namespace
 
-void McpServer::ParseMessage(const std::string& message, ResponseSender response_sender) {
+void McpServer::ParseMessage(const std::string& message, ResponseSender response_sender,
+                             bool user_authorized) {
+    if (message.size() > kMaxMcpRequestBytes) {
+        ReplyError({}, -32600, "Request exceeds size limit", response_sender);
+        return;
+    }
     CJsonUniquePtr json(cJSON_ParseWithOpts(message.c_str(), nullptr, true));
     if (json == nullptr) {
         // Requests may contain credentials. Never log the original message.
         ReplyError({}, -32700, "Parse error", response_sender);
         return;
     }
-    ParseMessage(json.get(), std::move(response_sender));
+    ParseMessage(json.get(), std::move(response_sender), user_authorized);
 }
 
 void McpServer::ParseCapabilities(const cJSON* capabilities) {
     auto config = ReadVisionConfig(cJSON_GetObjectItem(capabilities, "vision"));
-    if (config) {
+    if (config && ValidVisionConfig(*config)) {
         if (auto camera = Board::GetInstance().GetCamera()) {
             camera->SetExplainUrl(config->url, config->token);
         }
     }
 }
 
-void McpServer::ParseMessage(const cJSON* json, ResponseSender response_sender) {
+void McpServer::ParseMessage(const cJSON* json, ResponseSender response_sender,
+                             bool user_authorized) {
     McpRequestContext context;
+    context.user_authorized = user_authorized;
     auto id = cJSON_GetObjectItemCaseSensitive(json, "id");
     if (cJSON_IsString(id)) {
         context.id_json = JsonString(id->valuestring);
@@ -249,7 +259,7 @@ void McpServer::ParseMessage(const cJSON* json, ResponseSender response_sender) 
             return;
         }
         GetToolsList(context, cJSON_IsString(cursor) ? cursor->valuestring : "",
-                     cJSON_IsTrue(with_user_tools), response_sender);
+                     cJSON_IsTrue(with_user_tools) && context.user_authorized, response_sender);
     } else if (method_name == "tools/call") {
         auto name = cJSON_GetObjectItemCaseSensitive(params, "name");
         auto arguments = cJSON_GetObjectItemCaseSensitive(params, "arguments");
@@ -262,6 +272,11 @@ void McpServer::ParseMessage(const cJSON* json, ResponseSender response_sender) 
             std::string error = "Unknown tool: ";
             error += name->valuestring;
             ReplyError(context, -32602, error, response_sender);
+            return;
+        }
+        if (tool->user_only() && !context.user_authorized) {
+            ReplyError(context, -32003, "Tool requires authenticated user authorization",
+                       response_sender);
             return;
         }
         if (context.modern && tool->name() == "self.camera.take_photo") {
@@ -406,6 +421,18 @@ void McpServer::GetToolsList(const McpRequestContext& context, const std::string
 void McpServer::DoToolCall(McpRequestContext context, std::shared_ptr<McpTool> tool,
                            const cJSON* tool_arguments, ResponseSender response_sender) {
     PropertyList arguments = tool->properties();
+    if (cJSON_IsObject(tool_arguments)) {
+        for (const cJSON* item = tool_arguments->child; item != nullptr; item = item->next) {
+            const auto declared = std::find_if(
+                arguments.begin(), arguments.end(), [item](const Property& property) {
+                    return item->string != nullptr && property.name() == item->string;
+                });
+            if (declared == arguments.end()) {
+                ReplyError(context, -32602, "Unexpected tool argument", response_sender);
+                return;
+            }
+        }
+    }
     for (auto& argument : arguments) {
         bool found = false;
         std::expected<void, std::string> validation;
@@ -461,3 +488,5 @@ void McpServer::DoToolCall(McpRequestContext context, std::shared_ptr<McpTool> t
         ReplyResult(context, *result, response_sender);
     });
 }
+
+#endif  // defined(ESP_PLATFORM) && !defined(ARDUINO)

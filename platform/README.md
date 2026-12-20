@@ -4,7 +4,7 @@ A real control layer above the firmware: one typed command protocol, one
 independent safety gate, a web dashboard and a Telegram bot. Python 3.10+,
 standard library only. No install step.
 
-![Dashboard](docs/dashboard.png)
+![Dashboard](../assets/dashboard.png)
 
 *The screenshot is the simulator: the header says `SIMULATION`, and the panel
 labelled "not hardware" exists only in simulation.*

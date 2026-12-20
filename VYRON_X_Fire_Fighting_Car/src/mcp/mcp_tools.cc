@@ -1,3 +1,5 @@
+#if defined(ESP_PLATFORM) && !defined(ARDUINO)
+
 #include "mcp_tools.h"
 
 #include <esp_heap_caps.h>
@@ -368,7 +370,7 @@ void McpServer::AddUserOnlyTools() {
                                "The URL of the firmware binary file to download and install")}),
         [this](const PropertyList& properties) -> ReturnValue {
             auto url = properties["url"].value<std::string>();
-            ESP_LOGI(TAG, "User requested firmware upgrade from URL: %s", url.c_str());
+            ESP_LOGI(TAG, "User requested firmware upgrade");
 
             auto& app = Application::GetInstance();
             app.Schedule([url, &app]() {
@@ -376,6 +378,7 @@ void McpServer::AddUserOnlyTools() {
                 if (!success) {
                     ESP_LOGE(TAG, "Firmware upgrade failed");
                 }
+
             });
 
             return true;
@@ -409,7 +412,8 @@ void McpServer::AddUserOnlyTools() {
                     return std::unexpected("Failed to snapshot screen");
                 }
 
-                ESP_LOGI(TAG, "Upload snapshot %u bytes to %s", jpeg_data.size(), url.c_str());
+                ESP_LOGI(TAG, "Uploading screen snapshot (%u bytes)",
+                         static_cast<unsigned>(jpeg_data.size()));
 
                 // 构造multipart/form-data请求体
                 std::string boundary = "----ESP32_SCREEN_SNAPSHOT_BOUNDARY";
@@ -543,3 +547,5 @@ void McpServer::AddUserOnlyTools() {
                         return true;
                     });
 }
+
+#endif  // defined(ESP_PLATFORM) && !defined(ARDUINO)
