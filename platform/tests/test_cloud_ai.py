@@ -1,6 +1,9 @@
 import unittest
+from unittest.mock import patch
 
-from vyron.cloud_ai import AIConfigError, AIProviderError, CloudTextAI, create_provider
+from vyron.cloud_ai import (
+    AIConfigError, AIProviderError, CloudTextAI, _post_json, create_provider,
+)
 from vyron.voice import ConversationContext
 
 
@@ -191,6 +194,43 @@ class CloudAITest(unittest.TestCase):
         )
         with self.assertRaises(AIProviderError):
             provider.converse("x" * 4001, self.context, "en")
+
+    def test_cloud_ai_response_body_is_bounded(self):
+        class OversizedResponse:
+            headers = {}
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self, size):
+                self.requested_size = size
+                return b"x" * size
+
+        response = OversizedResponse()
+        with patch("vyron.cloud_ai.urllib.request.urlopen", return_value=response):
+            with self.assertRaisesRegex(AIProviderError, "exceeds size limit"):
+                _post_json("https://provider.invalid", {}, {}, 1)
+        self.assertEqual(response.requested_size, 2 * 1024 * 1024 + 1)
+
+    def test_cloud_ai_declared_oversized_response_is_rejected_without_reading(self):
+        class OversizedResponse:
+            headers = {"Content-Length": str(2 * 1024 * 1024 + 1)}
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self, size):
+                raise AssertionError("oversized response should not be read")
+
+        with patch("vyron.cloud_ai.urllib.request.urlopen", return_value=OversizedResponse()):
+            with self.assertRaisesRegex(AIProviderError, "exceeds size limit"):
+                _post_json("https://provider.invalid", {}, {}, 1)
 
 
 if __name__ == "__main__":

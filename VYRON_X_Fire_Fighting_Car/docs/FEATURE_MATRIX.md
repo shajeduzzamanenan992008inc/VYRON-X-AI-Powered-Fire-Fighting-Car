@@ -167,3 +167,20 @@ disabled or refused. No physical hardware or live service verification is
 claimed. The six-target Phase 10 build results and exact remaining work are in
 [`../../docs/PHASE_10_FINAL_ENGINEERING_REPORT.md`](../../docs/PHASE_10_FINAL_ENGINEERING_REPORT.md)
 and [`../../docs/PHASE_10_HARDWARE_VERIFICATION_REPORT.md`](../../docs/PHASE_10_HARDWARE_VERIFICATION_REPORT.md).
+
+## Phase 11 evidence update
+
+The Phase 10 merge is current `main` at
+`6f55127771f6ae27ff1db62a7c7636c2626d2467e8aee31da6abce82aa0b44ac`.
+GitHub Actions Run #75 attempt 1 hit the account billing admission gate before
+runner startup; attempt 2 subsequently completed successfully, with all eight
+jobs green (platform tests, firmware host tests and six board builds). The
+latest run conclusion is therefore **success**, not failure.
+
+Phase 11 adds automated regression coverage for two WhatsApp webhook edge
+cases: a full inbound queue no longer consumes the provider's deduplication
+ID, and malformed signed text payload shapes are ignored without raising.
+Provider JSON response reads are now bounded to 2 MiB. These reliability and
+resource-bound fixes do not verify live messaging/provider behavior or new
+physical features. The score remains **59/100**; physical acceptance remains
+unverified. See [`../../docs/PHASE_11_FEATURE_COMPLETION_MATRIX.md`](../../docs/PHASE_11_FEATURE_COMPLETION_MATRIX.md).

@@ -31,6 +31,24 @@ class AIInputError(AIProviderError):
     pass
 
 
+MAX_AI_RESPONSE_BYTES = 2 * 1024 * 1024
+
+
+def _read_bounded_response(response) -> bytes:
+    content_length = response.headers.get("Content-Length")
+    if content_length is not None:
+        try:
+            declared_length = int(content_length)
+        except (TypeError, ValueError):
+            declared_length = 0
+        if declared_length > MAX_AI_RESPONSE_BYTES:
+            raise AIProviderError("cloud AI response exceeds size limit")
+    body = response.read(MAX_AI_RESPONSE_BYTES + 1)
+    if len(body) > MAX_AI_RESPONSE_BYTES:
+        raise AIProviderError("cloud AI response exceeds size limit")
+    return body
+
+
 def _post_json(url: str, payload: dict, headers: dict, timeout: float) -> dict:
     request = urllib.request.Request(
         url, data=json.dumps(payload).encode("utf-8"),
@@ -38,7 +56,7 @@ def _post_json(url: str, payload: dict, headers: dict, timeout: float) -> dict:
     )
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
-            value = json.loads(response.read().decode("utf-8"))
+            value = json.loads(_read_bounded_response(response).decode("utf-8"))
     except urllib.error.HTTPError as error:
         raise AIProviderError("cloud AI returned HTTP %d" % error.code) from None
     except (urllib.error.URLError, TimeoutError, OSError, ValueError) as error:
@@ -358,7 +376,7 @@ def transcribe_audio(api_key: str, audio: bytes, media_type: str,
         )
         try:
             with urllib.request.urlopen(request, timeout=safe_timeout) as response:
-                result = json.loads(response.read().decode("utf-8"))
+                result = json.loads(_read_bounded_response(response).decode("utf-8"))
         except urllib.error.HTTPError as error:
             raise AIProviderError("speech-to-text API returned HTTP %d" % error.code) from None
         except (urllib.error.URLError, TimeoutError, OSError, ValueError) as error:

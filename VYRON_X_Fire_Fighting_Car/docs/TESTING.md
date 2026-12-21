@@ -13,6 +13,19 @@
   test-fixture match is documented in `../../docs/PHASE_10_SECURITY_AUDIT.md`.
 - No live service or physical hardware test is claimed.
 
+## Phase 11 verification
+
+- Platform suite: **245 passed** after two WhatsApp webhook regression cases
+  and two AI response-size checks were added.
+- Firmware host suite: **295 checks, 0 failures** (unchanged firmware sources).
+- `node --check platform/web/app.js`: passed.
+- Main-branch GitHub Actions Run #75 attempt 2 passed all 8 jobs, including
+  all six board compiles. This validates the Phase 10 merge baseline; run the
+  workflow on the Phase 11 PR before claiming CI for Phase 11 changes.
+- Gitleaks 8.30.1: current tree clean; full history has one documented
+  synthetic test-fixture match. No value is reproduced.
+- No physical hardware or live provider tests were performed.
+
 ## Host logic tests
 
 ```bash

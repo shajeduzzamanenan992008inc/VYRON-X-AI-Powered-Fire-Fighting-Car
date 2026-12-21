@@ -80,6 +80,38 @@ class WhatsAppTest(unittest.TestCase):
         self.assertEqual(len(sent), 1)
         self.assertEqual(sent[0][2]["to"], "8801712345678")
 
+    def test_full_inbound_queue_does_not_consume_webhook_deduplication_id(self):
+        handled = []
+        processed = threading.Event()
+
+        def handler(sender, body):
+            handled.append((sender, body))
+            processed.set()
+            return ""
+
+        client = WhatsAppIntegration(self.config, on_message=handler, queue_size=1)
+        self.assertTrue(client.notify("occupy queue"))
+        data = {
+            "object": "whatsapp_business_account",
+            "entry": [{"changes": [{"value": {"messages": [{
+                "from": "8801712345678", "id": "wamid.retry",
+                "type": "text", "text": {"body": "battery status"},
+            }]}}]}],
+        }
+        raw = json.dumps(data).encode()
+        signature = "sha256=" + hmac.new(b"app-secret", raw, hashlib.sha256).hexdigest()
+
+        self.assertFalse(client.accept_webhook(raw, signature))
+        client._queue.get_nowait()
+        client._queue.task_done()
+        client.start()
+        try:
+            self.assertTrue(client.accept_webhook(raw, signature))
+            self.assertTrue(processed.wait(1.0))
+        finally:
+            client.close()
+        self.assertEqual(handled, [("+8801712345678", "battery status")])
+
     def test_unknown_sender_is_ignored(self):
         client = WhatsAppIntegration(self.config)
         payload = {
@@ -93,6 +125,21 @@ class WhatsAppTest(unittest.TestCase):
         signature = "sha256=" + hmac.new(b"app-secret", raw, hashlib.sha256).hexdigest()
         self.assertTrue(client.accept_webhook(raw, signature))
         self.assertEqual(client._queue.qsize(), 0)
+
+    def test_malformed_signed_text_payload_is_ignored(self):
+        client = WhatsAppIntegration(self.config)
+        payload = {
+            "object": "whatsapp_business_account",
+            "entry": [{"changes": [{"value": {"messages": [{
+                "from": "8801712345678", "id": "wamid.bad-text",
+                "type": "text", "text": ["not", "an", "object"],
+            }]}}]}],
+        }
+        raw = json.dumps(payload).encode()
+        signature = "sha256=" + hmac.new(b"app-secret", raw, hashlib.sha256).hexdigest()
+
+        self.assertTrue(client.accept_webhook(raw, signature))
+        self.assertEqual(client.status()["queue_depth"], 0)
 
     def test_send_text_restricts_recipient_and_uses_graph_api(self):
         captured = {}

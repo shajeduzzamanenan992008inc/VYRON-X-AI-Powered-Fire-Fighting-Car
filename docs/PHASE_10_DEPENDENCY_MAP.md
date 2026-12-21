@@ -70,9 +70,10 @@ They are excluded from Arduino builds and are not an operational integration.
 - Phase 10 platform tests passed (241), firmware host tests passed (295
   checks), dashboard JavaScript syntax passed, and all six documented board
   FQBNs compiled sequentially. Results are compile/host evidence only.
-- The latest GitHub Actions run was blocked before runner startup by account
-  billing/spending admission. Re-run CI after the repository owner's account
-  is eligible to start Actions jobs.
+- At Phase 10 report time, the latest GitHub Actions attempt was blocked before
+  runner startup by account billing/spending admission. The later Run #75
+  attempt 2 on the Phase 10 merge commit completed successfully across all
+  eight jobs; see `PHASE_11_INITIAL_AUDIT.md` for current reconciliation.
 - Perform hardware acceptance only after the exact board, sensor/actuator
   models, pinout, power ratings and physical emergency-stop circuit are
   recorded.

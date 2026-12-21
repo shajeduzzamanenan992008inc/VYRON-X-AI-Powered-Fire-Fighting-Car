@@ -2,9 +2,10 @@
 
 One firmware, six board targets. ESP32-S3 is the primary platform.
 Developed in the **Arduino IDE** and buildable with **arduino-cli**. The build
-figures below were reproduced during Phase 9 with Arduino CLI 1.6.1 and the
-documented board cores. A successful compile does not verify physical wiring
-or hardware operation.
+figures below were reproduced during Phase 10 with Arduino CLI 1.6.1 and the
+documented board cores; all six targets passed again in GitHub Actions Run #75,
+attempt 2, on the Phase 10 merge commit. A successful compile does not verify
+physical wiring or hardware operation.
 
 > **Prototype, not a certified appliance.** VYRON-X is an experimental
 > engineering platform. It does not replace a fire extinguisher, a certified
@@ -12,7 +13,7 @@ or hardware operation.
 > fire. Never use water on live electrical or flammable-liquid fires.
 > Read [docs/SAFETY.md](VYRON_X_Fire_Fighting_Car/docs/SAFETY.md) before power-up.
 
-## Supported boards (Phase 10 compile results)
+## Supported boards (latest verified compile results)
 
 | Board | FQBN | Build | Flash | Static RAM | Profile |
 |---|---|---|---|---|---|
@@ -204,14 +205,19 @@ Read [docs/SAFETY.md](VYRON_X_Fire_Fighting_Car/docs/SAFETY.md).
 ## Verification
 
 - Platform tests: `cd platform; python -m unittest discover -s tests -q`
-  → 241 passed in the Phase 10 environment.
+  → **245 passed** in the Phase 11 working tree; Phase 10 main baseline was
+  241 (see [Phase 11 report](docs/PHASE_11_FINAL_COMPLETION_REPORT.md)).
 - Firmware host logic/audio-foundation tests: 295 checks passed with the host
   compiler. This does not verify physical audio or board-specific drivers.
 - The official Python MCP client completed initialize, tool discovery and a
   structured status call over the authenticated SSE transport in Phase 8;
   that interoperability check was not rerun in Phase 10.
-- All six board builds passed in Phase 10; exact sizes and tool versions are
+- All six board builds passed in Phase 10 and again in GitHub Actions Run #75,
+  attempt 2, on commit `6f55127771f6ae27ff1db62a7c7636c2626d2467e8aee31da6abce82aa0b44ac`;
+  exact sizes and tool versions are
   recorded in [docs/BUILD_REPORT.md](VYRON_X_Fire_Fighting_Car/docs/BUILD_REPORT.md).
+- Phase 11 PR #6 CI Runs #76 and #77 passed all eight jobs; see
+  [Phase 11 report](docs/PHASE_11_FINAL_COMPLETION_REPORT.md).
 - Test scope: [docs/TESTING.md](VYRON_X_Fire_Fighting_Car/docs/TESTING.md).
 
 No ESP32-S3 microphone/codec hardware or verified audio pinout was identified.

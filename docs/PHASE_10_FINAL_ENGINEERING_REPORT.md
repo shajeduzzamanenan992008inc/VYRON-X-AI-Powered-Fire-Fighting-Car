@@ -111,3 +111,18 @@ Exact per-feature blockers and controlled hardware procedures are recorded in
 `PHASE_10_FEATURE_COMPLETION_MATRIX.md` and
 `PHASE_10_HARDWARE_VERIFICATION_REPORT.md`. The security review is in
 `PHASE_10_SECURITY_AUDIT.md`.
+
+## Phase 11 status reconciliation (2026-12-21)
+
+This report is a historical Phase 10 snapshot. PR #5 has since merged at
+`6f55127771f6ae27ff1db62a7c7636c2626d2467e8aee31da6abce82aa0b44ac`.
+GitHub Actions Run #75's first attempt was blocked by the account
+billing/spending gate before steps ran; attempt 2 later ran all jobs and
+passed: platform tests, firmware host tests and all six Arduino builds. The
+current GitHub run conclusion is success. The repository metadata now reports
+public visibility; this supersedes the older audit's private visibility
+observation.
+
+Phase 11 records the current baseline and newly verified reliability fixes in
+`PHASE_11_INITIAL_AUDIT.md` and the Phase 11 reports. Historical Phase 10
+test counts and delivery state above are retained as point-in-time evidence.
