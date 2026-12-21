@@ -3,7 +3,7 @@
 set -u
 cd "$(dirname "$0")" || exit 1
 PYTHON_BIN="${PYTHON:-python3}"
-if ! command -v "$PYTHON_BIN" >/dev/null 2>&1; then
+if ! "$PYTHON_BIN" -c "import sys" >/dev/null 2>&1; then
   PYTHON_BIN=python
 fi
 PYTHONPATH=. "$PYTHON_BIN" -m unittest discover -s tests -t . -p 'test_*.py' -v
