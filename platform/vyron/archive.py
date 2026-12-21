@@ -131,6 +131,14 @@ class ArchiveStore:
         return {"total_records":int(total),"unsynced_records":int(pending),
                 "pending_cloud_deletions":int(deletes),"oldest_recorded_at_ms":oldest}
 
+    def prune(self, retention_days, now_ms=None):
+        """Delete records older than the retention window. Returns deleted IDs."""
+        days = float(retention_days)
+        if not (0 < days <= 36500):
+            raise ValueError("retention_days must be within 0..36500")
+        cutoff = int(now_ms if now_ms is not None else _now_ms()) - int(days * 86400 * 1000)
+        return self.delete(before_ms=cutoff)
+
     def export_json(self, record_type=None, since_ms=None, before_ms=None):
         records=[]; offset=0
         while True:

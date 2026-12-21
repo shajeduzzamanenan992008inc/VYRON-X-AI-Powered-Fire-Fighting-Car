@@ -72,3 +72,12 @@ in a browser. Static asset-reference validation is recorded separately.
 - HTTPS/TLS, secure remote access and device authentication remain separate
   deployment/security requirements; this design change does not satisfy them.
 
+## Delivery status (updated 2026-12-21, Phase 12)
+
+- Delivered as PR #8 ("Phase 13: fire-rescue visual design system and
+  dashboard redesign"), merged to `main` at `d8c2018`.
+- Pull request CI run `50722223773` passed all 8 jobs: Python platform tests,
+  firmware host tests and all six Arduino compile targets.
+- Browser-rendered desktop/tablet/mobile visual review, keyboard workflow and
+  automated contrast checks remain `NOT VERIFIED`.
+

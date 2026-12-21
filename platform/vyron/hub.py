@@ -9,6 +9,7 @@ from __future__ import annotations
 import threading
 import time
 import uuid
+from collections import OrderedDict
 
 from .device import DeviceLink, Telemetry, now_ms
 from .protocol import Ack, Command, CommandType, ProtocolError, Reject, parse_command
@@ -26,6 +27,12 @@ class Hub:
         self._capacity = capacity
         self._seq = 0
         self._last_motion_source = ""
+        # Duplicate protection for successfully executed commands. A client
+        # retry with the same command_id, source, type and arguments returns
+        # the original acknowledgement instead of acting twice.
+        self._recent_limit = 512
+        self._recent_ttl_s = 300.0
+        self._recent: "OrderedDict[tuple, tuple[float, Ack]]" = OrderedDict()
 
     # -- telemetry ----------------------------------------------------------
 
@@ -115,7 +122,51 @@ class Hub:
             return ack
         return self.submit(command)
 
+    def _command_key(self, command: Command) -> tuple | None:
+        if not command.command_id:
+            return None
+        return (
+            command.source,
+            command.command_id,
+            command.type.value,
+            tuple(sorted((str(k), repr(v)) for k, v in command.args.items())),
+        )
+
+    def _recent_ack(self, key: tuple | None) -> Ack | None:
+        if key is None:
+            return None
+        now = time.monotonic()
+        with self._lock:
+            while self._recent:
+                oldest_key, (saved_at, _ack) = next(iter(self._recent.items()))
+                if now - saved_at <= self._recent_ttl_s:
+                    break
+                self._recent.popitem(last=False)
+            entry = self._recent.get(key)
+            if entry is None:
+                return None
+            self._recent.move_to_end(key)
+            return entry[1]
+
+    def _remember_ack(self, key: tuple | None, ack: Ack) -> None:
+        if key is None:
+            return
+        with self._lock:
+            self._recent[key] = (time.monotonic(), ack)
+            self._recent.move_to_end(key)
+            while len(self._recent) > self._recent_limit:
+                self._recent.popitem(last=False)
+
     def submit(self, command: Command) -> Ack:
+        key = self._command_key(command)
+        cached = self._recent_ack(key)
+        if cached is not None:
+            self._record(
+                "command.duplicate",
+                "%s %s duplicate ignored" % (command.type.value, _args_text(command)),
+                True,
+            )
+            return cached
         telemetry = self.device.telemetry()
         decision = self.gate.authorize(command, telemetry)
         if not decision.accepted:
@@ -150,6 +201,8 @@ class Hub:
                 self._last_motion_source = command.source
             self._revision += 1
             self._changed.notify_all()
+        if ok:
+            self._remember_ack(key, ack)
         self._record(
             "command.accepted" if ok else "command.failed",
             "%s %s -> %s"

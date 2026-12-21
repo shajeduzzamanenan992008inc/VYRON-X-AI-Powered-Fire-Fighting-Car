@@ -23,6 +23,7 @@ import ssl
 import sys
 import threading
 import time
+from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse, urlsplit
@@ -35,6 +36,11 @@ from .protocol import ProtocolError, Reject
 MAX_BODY = 8192
 SESSION_TTL_SECONDS = 30 * 60
 EVENT_TICKET_TTL_SECONDS = 15
+MAX_ACTIVE_SESSIONS = 512
+LOGIN_FAILURE_LIMIT = 10
+LOGIN_FAILURE_WINDOW_SECONDS = 60
+POST_RATE_LIMIT = 120
+POST_RATE_WINDOW_SECONDS = 60
 SESSION_COOKIE = "vyron_session"
 PLACEHOLDER_PREFIX = "CHANGE_ME"
 STATIC_FILES = {
@@ -48,7 +54,7 @@ GET_ONLY_PATHS = {
     "/api/telephony", "/api/archive/status", "/api/archive",
     "/api/archive/export", "/api/whatsapp/status", "/api/camera/status",
     "/api/camera/frame", "/api/camera/media", "/api/voice/status",
-    "/api/mcp/status",
+    "/api/mcp/status", "/api/vision/status",
     "/api/ai/status",
 }
 POST_ONLY_PATHS = {
@@ -63,6 +69,48 @@ POST_ONLY_PATHS = {
 
 class ConfigError(RuntimeError):
     pass
+
+
+class SlidingWindowLimiter:
+    """Thread-safe per-key counter used for login and request rate limits."""
+
+    def __init__(self, limit: int, window_seconds: float, clock=None):
+        self.limit = max(1, int(limit))
+        self.window_seconds = float(window_seconds)
+        self._clock = clock or time.monotonic
+        self._events: dict[str, deque[float]] = {}
+        self._lock = threading.Lock()
+
+    def _prune(self, events: deque[float], now: float) -> None:
+        cutoff = now - self.window_seconds
+        while events and events[0] <= cutoff:
+            events.popleft()
+
+    def is_limited(self, key: str) -> bool:
+        now = self._clock()
+        with self._lock:
+            events = self._events.setdefault(key, deque())
+            self._prune(events, now)
+            if not events:
+                self._events.pop(key, None)
+                return False
+            return len(events) >= self.limit
+
+    def record(self, key: str) -> None:
+        now = self._clock()
+        with self._lock:
+            events = self._events.setdefault(key, deque())
+            self._prune(events, now)
+            events.append(now)
+            if len(self._events) > 4096:
+                # Drop the oldest tracked key to keep memory bounded.
+                oldest = next(iter(self._events))
+                if oldest != key:
+                    self._events.pop(oldest, None)
+
+    def reset(self, key: str) -> None:
+        with self._lock:
+            self._events.pop(key, None)
 
 
 class DashboardSessions:
@@ -89,6 +137,9 @@ class DashboardSessions:
             self._prune(now)
             if previous_id:
                 self._sessions.pop(previous_id, None)
+            while len(self._sessions) >= MAX_ACTIVE_SESSIONS:
+                oldest = next(iter(self._sessions))
+                self.revoke(oldest)
             session_id = secrets.token_urlsafe(32)
             csrf_token = secrets.token_urlsafe(32)
             self._sessions[session_id] = (
@@ -189,21 +240,29 @@ class DashboardServer(ThreadingHTTPServer):
 
     def __init__(self, address, hub: Hub, token: str, web_dir: Path,
                  telephony=None, voice_service=None, whatsapp=None, archive=None,
-                 camera=None, settings=None, media_sync=None):
+                 camera=None, settings=None, media_sync=None, vision=None):
         super().__init__(
             address, _make_handler(hub, token, web_dir, telephony, voice_service,
-                                   whatsapp, archive, camera, settings, media_sync)
+                                   whatsapp, archive, camera, settings, media_sync,
+                                   vision)
         )
         self.hub, self.telephony, self.voice_service = hub, telephony, voice_service
         self.whatsapp, self.archive, self.camera = whatsapp, archive, camera
         self.settings, self.media_sync = settings, media_sync
+        self.vision = vision
 
 
 def _make_handler(hub: Hub, token: str, web_dir: Path,
                   telephony=None, voice_service=None, whatsapp=None, archive=None,
-                  camera=None, settings=None, media_sync=None):
+                  camera=None, settings=None, media_sync=None, vision=None):
     token_bytes = token.encode()
     sessions = DashboardSessions()
+    login_limiter = SlidingWindowLimiter(LOGIN_FAILURE_LIMIT, LOGIN_FAILURE_WINDOW_SECONDS)
+    post_limiter = SlidingWindowLimiter(POST_RATE_LIMIT, POST_RATE_WINDOW_SECONDS)
+    if vision is None:
+        from .vision import pipeline_from_environment
+
+        vision = pipeline_from_environment({"VYRON_VISION_MODEL_DIR": ""})
     mcp_service = McpService(hub, voice_service=voice_service, camera=camera)
     mcp_stream_slots = threading.BoundedSemaphore(16)
     mcp_streams: dict[str, queue.Queue] = {}
@@ -483,6 +542,13 @@ def _make_handler(hub: Hub, token: str, web_dir: Path,
                 self._json(200, mcp_service.status())
                 return
 
+            if path == "/api/vision/status":
+                if not self._authorised(params):
+                    self._json(401, {"error": "unauthorized"})
+                    return
+                self._json(200, vision.status())
+                return
+
             if path in ("/api/state", "/api/eventlog"):
                 if not self._authorised(params):
                     self._json(401, {"error": "unauthorized"})
@@ -652,12 +718,20 @@ def _make_handler(hub: Hub, token: str, web_dir: Path,
                 except ProtocolError as error:
                     self._json(400, {"error": error.detail})
                     return
+                client_ip = self.client_address[0] if self.client_address else "unknown"
+                if login_limiter.is_limited(client_ip):
+                    self._json(429, {"error": "too many failed login attempts"},
+                               {"Retry-After": str(LOGIN_FAILURE_WINDOW_SECONDS)})
+                    return
                 supplied = self.headers.get("X-VYRON-Token", "")
                 if not self._origin_valid() or not supplied or not hmac.compare_digest(
                     supplied.encode(), token_bytes
                 ):
+                    if supplied:
+                        login_limiter.record(client_ip)
                     self._json(401, {"error": "unauthorized"})
                     return
+                login_limiter.reset(client_ip)
                 previous_id = self._session_id()
                 session_id, csrf_token = sessions.create(previous_id)
                 response = json.dumps({
@@ -696,6 +770,13 @@ def _make_handler(hub: Hub, token: str, web_dir: Path,
             if not self._csrf_valid(session_id):
                 self._json(403, {"error": "request origin or CSRF token is invalid"})
                 return
+            if path not in ("/api/session/logout", "/api/events/ticket", "/api/mcp"):
+                if not post_limiter.is_limited("post:" + session_id):
+                    post_limiter.record("post:" + session_id)
+                else:
+                    self._json(429, {"error": "request rate limit exceeded"},
+                               {"Retry-After": str(POST_RATE_WINDOW_SECONDS)})
+                    return
 
             if path == "/api/mcp":
                 try:
@@ -917,6 +998,12 @@ def _make_handler(hub: Hub, token: str, web_dir: Path,
                     "advisory_only": True,
                     "actuator_action": "none",
                     "observation": observation,
+                    "fire_detection": {
+                        "authority": "advisory_only",
+                        "actuator_action": "none",
+                        "model": vision.status()["model"],
+                        "note": "generic image description is not a validated fire detector",
+                    },
                 })
                 return
 
@@ -1117,6 +1204,19 @@ def _make_handler(hub: Hub, token: str, web_dir: Path,
     return Handler
 
 
+def build_tls_context(cert_file: str, key_file: str) -> ssl.SSLContext:
+    """Load a TLS 1.2+ server context for the dashboard."""
+    if not cert_file or not key_file:
+        raise ConfigError("both TLS certificate and key files are required")
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    try:
+        context.load_cert_chain(certfile=cert_file, keyfile=key_file)
+    except (OSError, ssl.SSLError) as error:
+        raise ConfigError("TLS certificate or key could not be loaded: %s" % type(error).__name__) from None
+    return context
+
+
 def build_device(args):
     if args.serial:
         from .console_link import ConsoleDevice
@@ -1130,9 +1230,14 @@ def build_device(args):
 def main(argv=None) -> int:
     load_dotenv()
     parser = argparse.ArgumentParser(description="VYRON-X AI dashboard")
-    parser.add_argument("--host", default="0.0.0.0")
+    parser.add_argument("--host", default="127.0.0.1",
+                        help="listen address (use 127.0.0.1 for local-only control)")
     parser.add_argument("--port", type=int, default=8080)
     parser.add_argument("--serial", default="", help="serial port for the real firmware")
+    parser.add_argument("--tls-cert", default=os.environ.get("VYRON_TLS_CERT_FILE", ""),
+                        help="TLS certificate chain file (PEM)")
+    parser.add_argument("--tls-key", default=os.environ.get("VYRON_TLS_KEY_FILE", ""),
+                        help="TLS private key file (PEM)")
     args = parser.parse_args(argv)
 
     try:
@@ -1143,6 +1248,14 @@ def main(argv=None) -> int:
         print('  export VYRON_DASHBOARD_TOKEN="$(python3 -c '
               '\'import secrets;print(secrets.token_urlsafe(24))\')"', file=sys.stderr)
         return 2
+
+    tls_context = None
+    if args.tls_cert or args.tls_key:
+        try:
+            tls_context = build_tls_context(args.tls_cert, args.tls_key)
+        except ConfigError as error:
+            print("Refusing to start: %s" % error, file=sys.stderr)
+            return 2
 
     hub = Hub(build_device(args))
     hub.device.connect()
@@ -1220,13 +1333,19 @@ def main(argv=None) -> int:
     except Exception as error:
         print("WhatsApp integration disabled: %s" % type(error).__name__)
 
+    from .vision import pipeline_from_environment
+    vision_pipeline = pipeline_from_environment()
+
     web_dir = Path(__file__).resolve().parent.parent / "web"
     server = DashboardServer(
         (args.host, args.port), hub, token, web_dir,
         telephony=telephony, voice_service=voice_service,
         whatsapp=whatsapp, archive=archive_service, camera=camera,
         settings=settings_store, media_sync=media_sync_worker,
+        vision=vision_pipeline,
     )
+    if tls_context is not None:
+        server.socket = tls_context.wrap_socket(server.socket, server_side=True)
 
     stop = threading.Event()
     telegram_notifier = None
@@ -1278,6 +1397,7 @@ def main(argv=None) -> int:
     previous_alerts: set[str] = set()
 
     def poll() -> None:
+        nonlocal previous_alerts
         while not stop.wait(0.25):
             hub.tick()
             try:
@@ -1344,8 +1464,9 @@ def main(argv=None) -> int:
 
     threading.Thread(target=poll, name="hub-poll", daemon=True).start()
 
-    print("VYRON-X AI dashboard on http://%s:%d  (device link: %s)"
-          % (args.host, args.port, hub.device.name))
+    print("VYRON-X AI dashboard on %s://%s:%d  (device link: %s)"
+          % ("https" if tls_context is not None else "http",
+             args.host, args.port, hub.device.name))
     if hub.device.simulated:
         print("WARNING: device link is SIMULATION. No hardware is connected.")
     try:
