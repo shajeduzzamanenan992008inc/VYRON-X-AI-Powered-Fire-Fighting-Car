@@ -1,5 +1,6 @@
 import unittest
 from unittest.mock import patch
+from urllib.parse import urlparse
 
 from vyron.cloud_ai import (
     AIConfigError, AIProviderError, CloudTextAI, _post_json, create_provider,
@@ -50,7 +51,7 @@ class CloudAITest(unittest.TestCase):
 
         def transport(url, payload, headers, timeout):
             requests.append(url)
-            if "generativelanguage.googleapis.com" in url:
+            if urlparse(url).hostname == "generativelanguage.googleapis.com":
                 raise AIProviderError("Gemini unavailable")
             return {"output_text": "OpenAI fallback response."}
 
@@ -72,7 +73,7 @@ class CloudAITest(unittest.TestCase):
 
     def test_auto_fails_over_when_gemini_response_is_malformed(self):
         def transport(url, payload, headers, timeout):
-            if "generativelanguage.googleapis.com" in url:
+            if urlparse(url).hostname == "generativelanguage.googleapis.com":
                 return {"candidates": [{"content": {"parts": None}}]}
             return {"output_text": "OpenAI fallback response."}
 
@@ -91,7 +92,7 @@ class CloudAITest(unittest.TestCase):
         jpeg = b"\xff\xd8sample-jpeg\xff\xd9"
 
         def transport(url, payload, headers, timeout):
-            if "generativelanguage.googleapis.com" in url:
+            if urlparse(url).hostname == "generativelanguage.googleapis.com":
                 raise AIProviderError("Gemini unavailable")
             return {"output_text": "Possible haze; human inspection required."}
 
