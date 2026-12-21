@@ -1,0 +1,212 @@
+{
+  "readme_bytes": 69254,
+  "brand_palette": [
+    "#080404",
+    "#1B0D0B",
+    "#FF8A1F",
+    "#FF3B30",
+    "#FFC83D",
+    "#27D3FF",
+    "#43E6A0",
+    "#FFFDF9"
+  ],
+  "diagram_brand_checks": [
+    {
+      "diagram": 1,
+      "warm_obsidian_theme": true,
+      "brand_color_tokens_present": true,
+      "all_brand_classes_defined": true
+    },
+    {
+      "diagram": 2,
+      "warm_obsidian_theme": true,
+      "brand_color_tokens_present": true,
+      "all_brand_classes_defined": true
+    },
+    {
+      "diagram": 3,
+      "warm_obsidian_theme": true,
+      "brand_color_tokens_present": true,
+      "all_brand_classes_defined": true
+    },
+    {
+      "diagram": 4,
+      "warm_obsidian_theme": true,
+      "brand_color_tokens_present": true,
+      "all_brand_classes_defined": true
+    },
+    {
+      "diagram": 5,
+      "warm_obsidian_theme": true,
+      "brand_color_tokens_present": true,
+      "all_brand_classes_defined": true
+    },
+    {
+      "diagram": 6,
+      "warm_obsidian_theme": true,
+      "brand_color_tokens_present": true,
+      "all_brand_classes_defined": true
+    },
+    {
+      "diagram": 7,
+      "warm_obsidian_theme": true,
+      "brand_color_tokens_present": true,
+      "all_brand_classes_defined": true
+    },
+    {
+      "diagram": 8,
+      "warm_obsidian_theme": true,
+      "brand_color_tokens_present": true,
+      "all_brand_classes_defined": true
+    },
+    {
+      "diagram": 9,
+      "warm_obsidian_theme": true,
+      "brand_color_tokens_present": true,
+      "all_brand_classes_defined": true
+    },
+    {
+      "diagram": 10,
+      "warm_obsidian_theme": true,
+      "brand_color_tokens_present": true,
+      "all_brand_classes_defined": true
+    },
+    {
+      "diagram": 11,
+      "warm_obsidian_theme": true,
+      "brand_color_tokens_present": true,
+      "all_brand_classes_defined": true
+    },
+    {
+      "diagram": 12,
+      "warm_obsidian_theme": true,
+      "brand_color_tokens_present": true,
+      "all_brand_classes_defined": true
+    },
+    {
+      "diagram": 13,
+      "warm_obsidian_theme": true,
+      "brand_color_tokens_present": true,
+      "all_brand_classes_defined": true
+    }
+  ],
+  "all_diagram_brand_checks_pass": true,
+  "bundled_assets": 76,
+  "svg_files": 51,
+  "svg_parse_errors": [],
+  "missing_bundled_asset_targets": [],
+  "mermaid_diagrams": 13,
+  "mermaid_edge_total": 174,
+  "animated_edge_directives": 148,
+  "static_edge_count_estimate": 26,
+  "diagram_checks": [
+    {
+      "diagram": 1,
+      "edge_ids_unique": true,
+      "edges": 17,
+      "animated_edges": 17,
+      "static_edges": 0,
+      "negative_edges_animated": []
+    },
+    {
+      "diagram": 2,
+      "edge_ids_unique": true,
+      "edges": 12,
+      "animated_edges": 9,
+      "static_edges": 3,
+      "negative_edges_animated": []
+    },
+    {
+      "diagram": 3,
+      "edge_ids_unique": true,
+      "edges": 12,
+      "animated_edges": 10,
+      "static_edges": 2,
+      "negative_edges_animated": []
+    },
+    {
+      "diagram": 4,
+      "edge_ids_unique": true,
+      "edges": 13,
+      "animated_edges": 10,
+      "static_edges": 3,
+      "negative_edges_animated": []
+    },
+    {
+      "diagram": 5,
+      "edge_ids_unique": true,
+      "edges": 11,
+      "animated_edges": 10,
+      "static_edges": 1,
+      "negative_edges_animated": []
+    },
+    {
+      "diagram": 6,
+      "edge_ids_unique": true,
+      "edges": 12,
+      "animated_edges": 9,
+      "static_edges": 3,
+      "negative_edges_animated": []
+    },
+    {
+      "diagram": 7,
+      "edge_ids_unique": true,
+      "edges": 10,
+      "animated_edges": 7,
+      "static_edges": 3,
+      "negative_edges_animated": []
+    },
+    {
+      "diagram": 8,
+      "edge_ids_unique": true,
+      "edges": 12,
+      "animated_edges": 10,
+      "static_edges": 2,
+      "negative_edges_animated": []
+    },
+    {
+      "diagram": 9,
+      "edge_ids_unique": true,
+      "edges": 12,
+      "animated_edges": 11,
+      "static_edges": 1,
+      "negative_edges_animated": []
+    },
+    {
+      "diagram": 10,
+      "edge_ids_unique": true,
+      "edges": 16,
+      "animated_edges": 13,
+      "static_edges": 3,
+      "negative_edges_animated": []
+    },
+    {
+      "diagram": 11,
+      "edge_ids_unique": true,
+      "edges": 9,
+      "animated_edges": 5,
+      "static_edges": 4,
+      "negative_edges_animated": []
+    },
+    {
+      "diagram": 12,
+      "edge_ids_unique": true,
+      "edges": 18,
+      "animated_edges": 17,
+      "static_edges": 1,
+      "negative_edges_animated": []
+    },
+    {
+      "diagram": 13,
+      "edge_ids_unique": true,
+      "edges": 20,
+      "animated_edges": 20,
+      "static_edges": 0,
+      "negative_edges_animated": []
+    }
+  ],
+  "zip_entries": 79,
+  "zip_integrity_error": null,
+  "old_dashboard_asset_preserved_by_merge_instruction": true,
+  "github_changed": false
+}
