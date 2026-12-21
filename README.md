@@ -2,8 +2,8 @@
 
 <div align="center">
 
-<a href="assets/banner.svg">
-  <img src="assets/banner.png" alt="Official VYRON-X fire-rescue banner" width="100%">
+<a href="assets/banner.png">
+  <img src="assets/banner.svg" alt="Official VYRON-X fire-rescue banner" width="100%">
 </a>
 
 <p>
