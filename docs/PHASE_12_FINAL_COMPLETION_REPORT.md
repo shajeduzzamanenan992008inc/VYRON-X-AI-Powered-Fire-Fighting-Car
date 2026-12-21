@@ -10,7 +10,7 @@ Date: 2026-12-21. Branch: `phase12/completion`.
 | Verified starting main | `07deb363691ed4b3c4f3255a20f4f82a1cc1f9260fe5758b4040af19519ad6c9` |
 | Phase 11 PRs | #6 and #7 merged; latest Phase 11 main run #81 (`50715950874`) success, 8/8 jobs |
 | Phase 13 | Completed and delivered as PR #8, merged to main at `d8c2018`; CI run `50722223773` success, 8/8 jobs (Python, firmware host, six Arduino compiles) |
-| Phase 12 implementation | On `phase12/completion`; PR and CI result recorded in the final delivery note below |
+| Phase 12 implementation | PR #9 from `phase12/completion`; CI run `50725970173` at `e3fa229` **success**, 8/8 jobs |
 
 ## What Phase 12 changed
 
@@ -87,10 +87,15 @@ Date: 2026-12-21. Branch: `phase12/completion`.
 
 - Phase 13 baseline on main (`d8c2018`, run `50722223773`): all 8 jobs success,
   including all six Arduino compile targets.
-- Phase 12 CI: **pending at the implementation commit**; the follow-up
-  documentation commit records the final run and job results after CI
-  completes. Six-board compiles remain compile evidence only, not physical
-  acceptance.
+- Phase 12 CI run `50725970173` at `e3fa229773564d307304f5c678d04ac8dce31fd0050d96a6f4a491b978382ba9`:
+  **success**, all 8 jobs passed:
+  - Python platform tests (unit/HTTP tests, JS syntax check, HTTP E2E smoke).
+  - Firmware host logic tests (Arduino host suite + ESP-IDF core host suite).
+  - Arduino compile matrix: ESP32-S3, ESP32, GIGA R1 WiFi, Mega 2560, UNO R3,
+    Nano Classic.
+- The local ESP32-S3 Arduino compile attempt in this workspace was stopped
+  before completion; six-board compile evidence comes from CI only and is
+  not physical board acceptance.
 
 ## Hardware and external service limitations
 
@@ -130,4 +135,6 @@ Production readiness: **not ready**. The scoring table is in
 
 ## Phase 12 CI delivery result
 
-Pending; updated in the follow-up commit after the pull request CI run.
+PR #9 CI run `50725970173` passed all 8 jobs at commit `e3fa229`. Merge
+status and the final remote `main` SHA are verified on GitHub after CI
+execution; a post-merge PR records the confirmed merge SHA.
