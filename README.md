@@ -2,8 +2,8 @@
 
 <div align="center">
 
-<a href="assets/banner.svg">
-  <img src="assets/banner.svg" alt="VYRON-X AI-powered fire-fighting car animated banner" width="100%">
+<a href="assets/banner.png">
+  <img src="assets/banner.png" alt="Official VYRON-X fire-rescue banner" width="100%">
 </a>
 
 <p>
@@ -27,13 +27,15 @@
   <a href="#asset-pack">Assets</a>
 </p>
 
+<p><sub>Phase 13: <a href="docs/PHASE_13_VISUAL_DESIGN_SYSTEM.md">design system</a> · <a href="docs/PHASE_13_ASSET_INVENTORY.md">asset inventory</a> · <a href="docs/PHASE_13_ASSET_USAGE_MATRIX.md">usage matrix</a> · <a href="docs/PHASE_13_DASHBOARD_REDESIGN_REPORT.md">dashboard report</a></sub></p>
+
 [![Firmware](https://img.shields.io/badge/Firmware-6%20board%20targets-27D3FF?style=for-the-badge&labelColor=1B0D0B)](#supported-boards)
 [![Primary board](https://img.shields.io/badge/Primary-ESP32--S3-FF8A1F?style=for-the-badge&labelColor=1B0D0B)](#supported-boards)
 [![CI](https://img.shields.io/badge/Main%20CI-8%2F8%20passed-43E6A0?style=for-the-badge&labelColor=1B0D0B)](#verification)
 [![Stage](https://img.shields.io/badge/Stage-Experimental%20Prototype-FFC83D?style=for-the-badge&labelColor=1B0D0B)](#project-status)
 
 <p>
-  <a href="assets/banner.png">Static banner fallback</a> &nbsp;·&nbsp;
+  <a href="assets/banner.svg">Animated banner</a> &nbsp;·&nbsp;
   <a href="assets/social-preview.png">Social preview</a> &nbsp;·&nbsp;
   <a href="assets/README-usage.md">Asset usage guide</a>
 </p>
@@ -115,7 +117,7 @@ UNO and Nano have only 366 B and 354 B of static RAM remaining respectively; run
   <td align="center"><img src="assets/badges/arduino.svg" alt="Generic Arduino illustration" width="180"></td>
 </tr></table>
 
-The additional ESP8266, Raspberry Pi, Pico, STM32 and micro:bit illustrations in the asset pack are generic artwork only; they do **not** imply VYRON-X firmware support for those targets.
+Supported target families shown above — generic board artwork, not official logos. The additional ESP8266, Raspberry Pi, Pico, STM32 and micro:bit illustrations do **not** imply VYRON-X firmware support for those targets.
 
 ## Architecture
 
@@ -923,12 +925,12 @@ flowchart TD
 ### AI vision and mission artwork
 
 <table align="center"><tr>
-  <td align="center"><img src="assets/ai-vision.svg" alt="AI vision illustration" width="100%"><sub>Concept artwork only — no trained fire detector is included.</sub></td>
+  <td align="center"><img src="assets/ai-vision.svg" alt="AI vision concept illustration" width="100%"><sub>Concept/reference art only — not live camera detection or proof of automatic suppression.</sub></td>
   <td align="center"><img src="assets/mission-map.svg" alt="Mission map illustration" width="100%"><sub>Mission UI concept — not a live robot map.</sub></td>
 </tr></table>
 
 <p align="center"><img src="assets/car-scene.svg" alt="VYRON-X car scene concept" width="100%"></p>
-<p align="center"><sub>Vehicle scene illustration. It does not demonstrate an actual autonomous extinguishing run.</sub></p>
+<p align="center"><sub>Concept/reference art only — not footage of live fire detection or automatic suppression.</sub></p>
 
 ## Getting started
 
@@ -1099,7 +1101,7 @@ The score is a conservative weighted evidence assessment, not a claim that 59% o
 
 <p align="center"><img src="assets/headers/features.svg" alt="VYRON-X asset pack" width="100%"></p>
 
-The supplied visual pack is included in this README bundle under `assets/`. It contains the animated identity, static fallbacks, concept illustrations, headers, board artwork, social preview, icons, dividers and footer. The original root `assets/dashboard.png` in the repository is not included in the replacement pack and should be preserved when merging these files.
+The supplied visual pack is included under `assets/`: animated identity, static fallbacks, concept illustrations, headers, board artwork, social preview, icons, dividers and footer.
 
 ### Main visual gallery
 
@@ -1113,7 +1115,7 @@ The supplied visual pack is included in this README bundle under `assets/`. It c
 <td colspan="3" align="center"><img src="assets/intro-boot.svg" alt="VYRON-X boot screen illustration" width="100%"><br><sub>Boot / intro artwork — decorative only</sub></td>
 </tr>
 <tr>
-<td align="center"><img src="assets/ai-vision.svg" alt="AI vision concept" width="100%"><br><sub>AI vision concept</sub></td>
+<td align="center"><img src="assets/ai-vision.svg" alt="AI vision concept" width="100%"><br><sub>Concept/reference art — not live camera detection or proof of automatic suppression</sub></td>
 <td align="center"><img src="assets/mission-map.svg" alt="Mission map concept" width="100%"><br><sub>Mission map concept</sub></td>
 <td align="center"><img src="assets/telemetry.svg" alt="Telemetry concept" width="100%"><br><sub>Telemetry concept</sub></td>
 </tr>
