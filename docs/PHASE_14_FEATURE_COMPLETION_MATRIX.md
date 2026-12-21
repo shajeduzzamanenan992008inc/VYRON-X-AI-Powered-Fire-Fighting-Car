@@ -26,7 +26,7 @@ acceptance are kept separate.
 | Vision history + human confirmation workflow | COMPLETE (automated) | `GET /api/vision/history`, `POST /api/vision/confirm`, archive record, dashboard buttons; tested with fixture detector; never submits command | Real model evidence and operator acceptance |
 | Dashboard static assets / brand | COMPLETE | `/assets/*` constrained route + `/favicon.ico`; logo loads in real Chrome (`naturalWidth > 0`) | — |
 | Dashboard live state, controls, alerts, comms tiles | COMPLETE (automated with simulation) | Browser E2E: 28 enabled visible buttons all have handlers, live SSE telemetry, flame/gas tiles, alert banner, comms tiles, pending lock | Connected vehicle NOT VERIFIED |
-| Dashboard browser E2E | COMPLETE (local) | Real Chrome headless via CDP: desktop/tablet/mobile overflow checks, keyboard Tab, reduced motion; CI step added | CI runner result recorded in final report |
+| Dashboard browser E2E | COMPLETE (local and CI) | Real Chrome headless via CDP: desktop/tablet/mobile overflow checks, keyboard Tab, reduced motion; passed locally and in VYRON-X CI run 50735586730 with runner `google-chrome` (`E2E_BROWSER_OK`, 28 buttons) | Connected-vehicle and screen-reader checks NOT VERIFIED |
 | Recording, archive search/export/delete | COMPLETE (software) | Existing tests plus HTTP E2E; dashboard camera controls disabled when camera absent | Real camera/FFmpeg NOT VERIFIED |
 | Archive retention and restore | COMPLETE (local tooling) | `prune()`, `import_records()` idempotent restore CLI with dry-run, tests | Live Supabase restore NOT VERIFIED |
 | Supabase cloud sync | PARTIAL / live NOT VERIFIED | Offline sync worker tests, RLS static checks, media TUS test fixtures | Live project, RLS, backup/restore evidence |
