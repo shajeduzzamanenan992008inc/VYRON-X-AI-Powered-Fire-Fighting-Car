@@ -116,3 +116,23 @@ The full status and required evidence are in
 `PHASE_11_FEATURE_COMPLETION_MATRIX.md`,
 `PHASE_11_HARDWARE_ACCEPTANCE_PLAN.md` and
 `PHASE_11_SECURITY_AND_INTEGRATION_REPORT.md`.
+
+## Dated correction (2026-12-21, Phase 12)
+
+This correction preserves the historical text above and updates only status
+facts verified during Phase 12:
+
+- PR #6 ("Phase 11: harden webhook and AI response boundaries") is **merged**
+  (merged 2026-12-21T02:15:08Z).
+- PR #7 ("add assets") is **merged** (merged 2026-12-21T02:40:58Z); latest
+  Phase 11 `main` SHA observed was
+  `07deb363691ed4b3c4f3255a20f4f82a1cc1f9260fe5758b4040af19519ad6c9`.
+- Actions Run #81 (ID `50715950874`) **completed successfully** at
+  `07deb36`: all 8 jobs passed (Python platform tests, firmware host tests,
+  six Arduino compile targets).
+- PR #8 (Phase 13 visual redesign) merged later at `d8c2018` with run
+  `50722223773` successful (8/8 jobs).
+- Phase 12 work continues on `phase12/completion`; see
+  `docs/PHASE_12_FINAL_COMPLETION_REPORT.md`. Physical acceptance remains 0%,
+  live external services remain NOT VERIFIED, and production readiness is
+  still not ready.

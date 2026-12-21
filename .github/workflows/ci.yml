@@ -39,6 +39,9 @@ jobs:
         run: bash ./run_tests.sh
       - name: Validate dashboard JavaScript syntax
         run: node --check platform/web/app.js
+      - name: Run dashboard HTTP end-to-end smoke test
+        working-directory: platform
+        run: node tools/e2e_http_smoke.mjs
 
   firmware-host-tests:
     name: Firmware host logic tests
@@ -65,6 +68,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y g++
       - name: Run firmware host tests
         run: bash VYRON_X_Fire_Fighting_Car/tests/host/run_tests.sh
+      - name: Run ESP-IDF core host tests
+        run: bash firmware/esp-idf/host_tests/run_tests.sh
 
   board-builds:
     name: Arduino compile matrix

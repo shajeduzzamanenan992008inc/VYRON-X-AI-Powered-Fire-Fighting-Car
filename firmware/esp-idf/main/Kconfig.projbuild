@@ -1,0 +1,87 @@
+menu "VYRON-X Voice and MCP"
+
+    config VYRON_DEVICE_TOKEN
+        string "Device MCP session token"
+        default ""
+        help
+            Secret token used by the authenticated MCP client to open a
+            session. Leave empty to disable MCP session creation. Never commit
+            a real token to the repository.
+
+    config VYRON_BOARD_NAME
+        string "Board profile name"
+        default "unconfigured-board"
+
+    config VYRON_CODEC_NAME
+        string "Audio codec or microphone/amplifier module"
+        default ""
+
+    config VYRON_MIC_I2S_PORT
+        int "Microphone I2S controller number (0 or 1)"
+        default -1
+
+    config VYRON_MIC_BCLK_PIN
+        int "Microphone I2S BCLK GPIO (-1 = not configured)"
+        default -1
+
+    config VYRON_MIC_WS_PIN
+        int "Microphone I2S WS/LRCLK GPIO (-1 = not configured)"
+        default -1
+
+    config VYRON_MIC_SDIN_PIN
+        int "Microphone I2S SDIN GPIO (-1 = not configured)"
+        default -1
+
+    config VYRON_SPK_I2S_PORT
+        int "Speaker I2S controller number (0 or 1)"
+        default -1
+
+    config VYRON_SPK_BCLK_PIN
+        int "Speaker I2S BCLK GPIO (-1 = not configured)"
+        default -1
+
+    config VYRON_SPK_WS_PIN
+        int "Speaker I2S WS/LRCLK GPIO (-1 = not configured)"
+        default -1
+
+    config VYRON_SPK_DOUT_PIN
+        int "Speaker I2S DOUT GPIO (-1 = not configured)"
+        default -1
+
+    config VYRON_AUDIO_SAMPLE_RATE
+        int "Audio sample rate in Hz"
+        default 16000
+
+    config VYRON_AUDIO_FRAME_MS
+        int "Audio frame duration in milliseconds (10..60)"
+        default 30
+
+    config VYRON_SERIAL_TX_GPIO
+        int "UART TX GPIO to VYRON-X firmware bridge (-1 = not configured)"
+        default -1
+
+    config VYRON_SERIAL_RX_GPIO
+        int "UART RX GPIO from VYRON-X firmware bridge (-1 = not configured)"
+        default -1
+
+    config VYRON_MCP_TLS_PORT
+        int "HTTPS MCP server port"
+        default 443
+
+    config VYRON_TLS_CERT_PEM
+        string "TLS server certificate PEM (use menuconfig or sdkconfig.local)"
+        default ""
+
+    config VYRON_TLS_KEY_PEM
+        string "TLS server private key PEM (use menuconfig or sdkconfig.local)"
+        default ""
+
+    config VYRON_WIFI_SSID
+        string "Wi-Fi SSID"
+        default ""
+
+    config VYRON_WIFI_PASSWORD
+        string "Wi-Fi password"
+        default ""
+
+endmenu

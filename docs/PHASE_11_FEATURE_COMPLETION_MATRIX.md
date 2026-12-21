@@ -53,3 +53,13 @@ messaging capabilities.
 - Physical hardware acceptance performed: **0%**. No board/peripheral was
   available for acceptance testing.
 - Production readiness: **not ready**.
+
+## Dated correction (2026-12-21, Phase 12)
+
+- PR #6 and PR #7 are both merged; the Phase 11 baseline SHA is
+  `07deb363691ed4b3c4f3255a20f4f82a1cc1f9260fe5758b4040af19519ad6c9`.
+- Actions Run #81 completed successfully (8/8 jobs) at that SHA.
+- Phase 13 (PR #8) merged at `d8c2018` with CI run `50722223773` successful.
+- The Phase 11 59/100 score and its status labels remain the historical
+  Phase 11 result; Phase 12 evidence is in
+  `PHASE_12_FEATURE_COMPLETION_MATRIX.md`.

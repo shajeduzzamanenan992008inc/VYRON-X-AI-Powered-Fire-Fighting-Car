@@ -1,0 +1,41 @@
+{
+  "protocol_version": "2024-11-05",
+  "shared_tools": [
+    "vehicle.get_status",
+    "vehicle.get_health",
+    "sensors.get_all",
+    "vehicle.submit_command"
+  ],
+  "command_types": [
+    "motion.forward",
+    "motion.backward",
+    "motion.left",
+    "motion.right",
+    "motion.stop",
+    "safety.estop",
+    "safety.reset",
+    "pump.on",
+    "pump.off",
+    "nozzle.set",
+    "mode.set",
+    "system.diagnostics"
+  ],
+  "limits": {
+    "speed_min": 0,
+    "speed_max": 100,
+    "speed_default": 60,
+    "nozzle_min_angle": 50,
+    "nozzle_max_angle": 110,
+    "modes": ["manual", "assisted", "autonomous"],
+    "pump_fire_class": "A",
+    "min_battery_v": 10.5,
+    "max_temperature_c": 70.0
+  },
+  "session_ttl_seconds": 1800,
+  "rate_limits": {
+    "control_per_minute": 30,
+    "read_per_minute": 120,
+    "voice_per_minute": 10
+  },
+  "replay_cache_limit": 8192
+}
