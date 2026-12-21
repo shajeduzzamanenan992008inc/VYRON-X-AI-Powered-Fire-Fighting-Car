@@ -10,7 +10,7 @@ Date: 2026-12-21. Branch: `phase12/completion`.
 | Verified starting main | `07deb363691ed4b3c4f3255a20f4f82a1cc1f9260fe5758b4040af19519ad6c9` |
 | Phase 11 PRs | #6 and #7 merged; latest Phase 11 main run #81 (`50715950874`) success, 8/8 jobs |
 | Phase 13 | Completed and delivered as PR #8, merged to main at `d8c2018`; CI run `50722223773` success, 8/8 jobs (Python, firmware host, six Arduino compiles) |
-| Phase 12 implementation | PR #9 from `phase12/completion`; CI run `50725970173` at `e3fa229` **success**, 8/8 jobs |
+| Phase 12 implementation | PR #9 merged: merge commit `c3ac1a62ecae6ce8c0ee081298836c2e53f74a98443e18b4f54929ecebf4156f`; PR CI runs `50725970173` and `50726390691` both **success**, 8/8 jobs |
 
 ## What Phase 12 changed
 
@@ -135,6 +135,15 @@ Production readiness: **not ready**. The scoring table is in
 
 ## Phase 12 CI delivery result
 
-PR #9 CI run `50725970173` passed all 8 jobs at commit `e3fa229`. Merge
-status and the final remote `main` SHA are verified on GitHub after CI
-execution; a post-merge PR records the confirmed merge SHA.
+- PR #9 ("Phase 12: unified safety, embedded voice/MCP core, vision framework
+  and hardening") merged to `main` at `2026-12-21T04:15:15Z`; GitHub reports
+  state `MERGED` and merge commit
+  `c3ac1a62ecae6ce8c0ee081298836c2e53f74a98443e18b4f54929ecebf4156f`.
+- Final PR CI run `50726390691` at `51d50f5507f6bca8a48ee5af52261afac7141e1e44a50d5a87b69fdd9f3463b6`:
+  **success**, all 8 jobs (Python platform tests with HTTP E2E, firmware host
+  tests with ESP-IDF core suite, six Arduino compile targets).
+- Remote `main` contained additional user-created repository hygiene files
+  (`c6b12e8` `.github/workflows/codeql.yml`, `c495785` `SECURITY.md`); they
+  were preserved during the merge and not modified by Phase 12.
+- Post-merge `main` runs (VYRON-X CI and CodeQL Advanced) were started by
+  GitHub after the merge and are tracked separately from the PR checks.
