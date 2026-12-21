@@ -10,8 +10,8 @@
 | WhatsApp malformed signed text payload | COMPLETE | Non-object text payload is ignored; focused regression test passes |
 | Bound AI provider response memory | COMPLETE | 2 MiB limit checks declared length and actual streamed body; used for JSON and transcription responses; tests pass |
 | Current-tree/history secret scan | COMPLETE WITH KNOWN FINDING | Gitleaks 8.30.1 verified by upstream checksum; current tree clean; one historical synthetic fixture match documented |
-| Full local verification | COMPLETE | 245 platform tests, 295 firmware host checks, dashboard JS syntax; Git diff and fsck checks to rerun after final edits |
-| Phase 11 PR/CI | PENDING | Create PR from `phase11/completion`; CI must run against this code before reporting green |
+| Full local verification | COMPLETE | 245 platform tests, 295 firmware host checks, dashboard JS syntax; Git diff, fsck and Gitleaks current-tree checks passed |
+| Phase 11 PR/CI | COMPLETE (implementation commit) | PR #6; Run #76 passed all 8 jobs on implementation commit `e25c21c3bdd1efc48065eaf93ab7d56db2063ab8572fbaf4c1ad1ba8bc3e0127`; report-only follow-up will trigger another CI run |
 | Physical board/device acceptance | BLOCKED | No boards or peripherals available; follow `PHASE_11_HARDWARE_ACCEPTANCE_PLAN.md` |
 | Embedded I2S/XiaoZhi integration | BLOCKED | No selected audio hardware/pinout or integrated ESP-IDF project and transport |
 | Validated fire detection model | BLOCKED | No licensed model weights or evaluation dataset |

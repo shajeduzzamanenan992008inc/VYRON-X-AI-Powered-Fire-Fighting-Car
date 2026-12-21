@@ -24,7 +24,7 @@ acceptance are separate from host tests and compilation.
 | Telegram/WhatsApp adapters | PARTIAL; live delivery NOT VERIFIED | Authorization/signature checks and tests; Phase 11 fixes WhatsApp queue-full retry dedupe and malformed text payload handling | Real test accounts, webhook deployment, delivery/retry results and monitoring |
 | SIM800L | PARTIAL; hardware NOT VERIFIED | AT/SMS/call-state simulator tests | Modem/SIM/network, measured modem supply and verified audio gateway; emergency voice calling stays disabled |
 | Secrets and transport security | PARTIAL | `.env` ignored, placeholders, settings masking/permissions, session/CSRF checks; historical Phase 10 Gitleaks result documented | Gitleaks unavailable for a fresh Phase 11 scan; embedded HTTP dashboard lacks TLS; production identity/rotation/deployment review |
-| CI and test evidence | COMPLETE (baseline only); Phase 11 branch CI PENDING | Main Run #75 attempt 2 passed all 8 jobs; local baseline 241 platform tests and 295 host checks; Phase 11 targeted regression tests pass | Run CI on the Phase 11 PR; physical and live-service checks remain |
+| CI and test evidence | COMPLETE (software checks); NOT VERIFIED (hardware/live) | Main Run #75 attempt 2 passed all 8 jobs; Phase 11 PR Run #76 passed all 8 jobs; local Phase 11 suite has 245 platform tests and 295 host checks | Physical and live-service checks remain |
 
 ## Weighted software completion score
 
