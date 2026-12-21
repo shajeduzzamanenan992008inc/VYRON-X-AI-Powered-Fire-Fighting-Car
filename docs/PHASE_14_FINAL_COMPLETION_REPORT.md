@@ -8,8 +8,8 @@ Date: 2026-12-21. Target: `main`.
 |---|---|
 | Initial remote `main` SHA | `d6ec663e2f10af737d6f0ed0d2075cc26df7306b0577cd869c7a04dc56bcbf11` |
 | Local branch | `phase14/completion` created from `origin/main` at that SHA |
-| Final remote `main` SHA | FINAL_SHA_PENDING |
-| Pull request | PR_PENDING (follow-up documentation PR records merge SHA and CI results) |
+| Phase 14 merge SHA on `main` | `e7579890d7c00afdf9fc2ce8e5d1ac9d4053f14ff5c48c9b0f6ce420d2b0656c` (merge commit of PR #14, 2026-12-21T05:32:47Z) |
+| Pull request | [PR #14](https://github.com/shajeduzzamanenan992008inc/VYRON-X-AI-Powered-Fire-Fighting-Car/pull/14) (Phase 14 work, merged) and PR #15 (documentation delivery record; its merge commit is the final repository SHA after this record, reported in PR #15 and the delivery summary) |
 | Pre-existing user changes preserved | `platform/tests/test_cloud_ai.py` local edit was identical to merged `d715b9c`; no work discarded. User files `.github/workflows/codeql.yml`, `.github/SECURITY.md` and `.github` kit files preserved |
 
 No force-push, reset, clean or history rewrite was used.
@@ -213,4 +213,18 @@ SMS/DTMF command routing, SIM800L audio gateway).
 
 ## 14. CI and merge delivery note
 
-CI_RESULT_PENDING
+### PR #14 checks (head `f0803b82f0b8cb34fa604a64e2f665e1c9950a69924a7120065c61e9880fb6b6`)
+
+- **VYRON-X CI run [50735586730](https://github.com/shajeduzzamanenan992008inc/VYRON-X-AI-Powered-Fire-Fighting-Car/actions/runs/50735586730)**: success, 8/8 jobs — Python platform tests (includes HTTP smoke and the browser E2E step, which ran with `google-chrome` on the runner and printed `E2E_BROWSER_OK`, 28 buttons checked), Firmware host logic tests, and six Arduino compile-matrix jobs (mega, uno, nano, esp32s3, esp32, giga).
+- **CodeQL Advanced run [50735586744](https://github.com/shajeduzzamanenan992008inc/VYRON-X-AI-Powered-Fire-Fighting-Car/actions/runs/50735586744)**: success, 4/4 Analyze jobs (actions, c-cpp, javascript-typescript, python).
+- **Automatic Dependency Submission (NuGet) run 50735564928**: fails with `No .NET project files found in repository`. This is a GitHub auto-generated workflow for a repository with no .NET project; the same failure is present on the previous `main` `d6ec663`. It is not part of project CI and has no project cause.
+
+### Post-merge `main` runs (SHA `e757989`)
+
+- **VYRON-X CI run [50736052176](https://github.com/shajeduzzamanenan992008inc/VYRON-X-AI-Powered-Fire-Fighting-Car/actions/runs/50736052176)**: success, 8/8 jobs.
+- **CodeQL Advanced run [50736052261](https://github.com/shajeduzzamanenan992008inc/VYRON-X-AI-Powered-Fire-Fighting-Car/actions/runs/50736052261)**: success, 4/4 jobs.
+- NuGet dependency submission auto-workflow: fails as above, pre-existing and unrelated.
+
+### Documentation follow-up PR #15
+
+Contains only Markdown documentation updates (this delivery note and matrix correction). Its checks are visible on PR #15; no code changes were made in it. No force-push, reset, clean or history rewrite was used.

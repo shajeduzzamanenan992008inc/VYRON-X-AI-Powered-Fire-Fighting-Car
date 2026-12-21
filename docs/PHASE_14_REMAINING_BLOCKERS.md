@@ -44,7 +44,7 @@ evidence needed to close it. None of these are hidden by a mock or a compile.
 | Platform SMS command handling / DTMF command control | NOT IMPLEMENTED | Firmware has SMS/DTMF event handling; platform only maps DTMF digits to language menu. SMS/DTMF must not actuate without verified authorization |
 | Autonomous motion / automatic discharge | NOT IMPLEMENTED | Must stay disabled until perception, feedback and physical acceptance pass |
 | Light/LED actuator | NOT APPLICABLE | No firmware command or hardware output exists; not faked |
-| Browser E2E inside CI | Depends on runner browser | Step added; if the runner has no Chromium-based browser the script prints `E2E_BROWSER_SKIPPED` and exits 0. Local Chrome run passed. |
+| Browser E2E inside CI | Depends on runner browser | Step added; if the runner has no Chromium-based browser the script prints `E2E_BROWSER_SKIPPED` and exits 0. Local Chrome run and VYRON-X CI run 50735586730 (`google-chrome`) both passed. |
 
 ## Security findings reviewed in Phase 14
 
