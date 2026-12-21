@@ -224,6 +224,10 @@ class DashboardSessions:
             return value[0]
 
 
+def _is_valid_emergency_number(number: str) -> bool:
+    return re.fullmatch(r"\+[1-9][0-9]{7,14}", str(number or "").strip()) is not None
+
+
 def build_telephony(hub: Hub, env=None):
     """Attach the telephony manager only to a real serial modem backend.
 
@@ -1828,7 +1832,7 @@ def main(argv=None) -> int:
     emergency_language = str(os.environ.get("VYRON_EMERGENCY_LANGUAGE", "bn"))[:12]
     for raw_number in str(os.environ.get("VYRON_EMERGENCY_CONTACTS", "")).split(","):
         number = raw_number.strip()
-        if re.fullmatch(r"\\+[1-9][0-9]{7,14}", number):
+        if _is_valid_emergency_number(number):
             emergency_numbers.append(EmergencyContact(
                 number=number, language=emergency_language,
                 priority=len(emergency_numbers),
