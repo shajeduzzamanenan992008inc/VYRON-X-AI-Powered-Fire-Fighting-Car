@@ -136,6 +136,12 @@ class DetectorResult:
         return DetectorResult(self.label, value, self.model_id, self.model_version)
 
 
+class DetectorProvider(Protocol):
+    """Loads a detector for a verified model card and directory."""
+
+    def load(self, model_dir: Path, card: dict) -> FireDetector: ...
+
+
 class FireDetector(Protocol):
     @property
     def model_id(self) -> str: ...
@@ -284,6 +290,30 @@ def load_model_card(model_dir: str | Path) -> dict:
     if not isinstance(card["labels"], list) or not set(DETECTION_LABELS) <= set(card["labels"]):
         raise ModelUnavailable("model card labels must include flame, smoke and none")
     return card
+
+
+def load_detector(provider: DetectorProvider | None, model_dir: str | Path | None,
+                  card: dict | None = None) -> FireDetector | None:
+    """Load a detector through a provider after checking card metadata.
+
+    A provider is an optional installed backend. With no provider, detection
+    stays BLOCKED even when weights and hashes are valid.
+    """
+    if provider is None:
+        return None
+    base = Path(str(model_dir or "")).expanduser().resolve()
+    card = card or load_model_card(base)
+    detector = provider.load(base, card)
+    if detector is None:
+        raise ModelUnavailable("detector provider returned no detector")
+    for name in ("detect", "health"):
+        if not callable(getattr(detector, name, None)):
+            raise ModelUnavailable("detector is missing %s()" % name)
+    if not str(getattr(detector, "model_id", "") or ""):
+        raise ModelUnavailable("detector has no model_id")
+    if not str(getattr(detector, "model_version", "") or ""):
+        raise ModelUnavailable("detector has no model_version")
+    return detector
 
 
 def inspect_model_dir(model_dir: str | Path | None) -> dict:
@@ -439,7 +469,8 @@ class VisionPipeline:
                  model_status: dict | None = None,
                  clock: Callable[[], float] | None = None,
                  wall_clock: Callable[[], float] | None = None,
-                 decoder=None):
+                 decoder=None,
+                 inference_timeout_ms: int = 0):
         if not MIN_CONFIDENCE < min_confidence <= MAX_CONFIDENCE:
             raise ValueError("min_confidence must be within 0..1")
         self.detector = detector
@@ -455,6 +486,11 @@ class VisionPipeline:
         self._clock = clock or time.monotonic
         self._wall_clock = wall_clock or time.time
         self.decoder = decoder
+        if not isinstance(inference_timeout_ms, int) or isinstance(inference_timeout_ms, bool):
+            raise ValueError("inference_timeout_ms must be an integer")
+        if inference_timeout_ms < 0 or inference_timeout_ms > 30000:
+            raise ValueError("inference_timeout_ms must be within 0..30000")
+        self.inference_timeout_ms = inference_timeout_ms
         self._history: deque[AdvisoryEvent] = deque(maxlen=self.history_limit)
         self.frames_processed = 0
         self.frames_rejected = 0
@@ -505,11 +541,25 @@ class VisionPipeline:
         try:
             prepared = preprocess_frame(frame, meta, decoder=self.decoder)
             raw = self.detector.detect(prepared)
+            if (self.inference_timeout_ms
+                    and elapsed_ms() > self.inference_timeout_ms):
+                raise TimeoutError("inference exceeded %d ms" % self.inference_timeout_ms)
             result = DetectorResult(
                 raw.label, raw.confidence,
                 raw.model_id or self.detector.model_id,
                 raw.model_version or self.detector.model_version,
             ).validated()
+        except TimeoutError as error:
+            self.errors += 1
+            self._health = "degraded"
+            self.last_error = str(error)
+            return self._event(
+                accepted=False, state="timeout", label="none",
+                confidence=0.0, confirmed=False, reason=self.last_error,
+                frame_id=meta.frame_id, processing_ms=elapsed_ms(),
+                timestamp_ms=stamp, model_id=self.detector.model_id,
+                model_version=self.detector.model_version,
+            )
         except (FrameRejected, ValueError, ModelUnavailable) as error:
             self.errors += 1
             self._health = "degraded"
@@ -569,7 +619,10 @@ class VisionPipeline:
             "production_ready": False,
             "model": dict(self.model_status),
             "health": self._health,
-            "thresholds": {"min_confidence": self.min_confidence},
+            "thresholds": {
+                "min_confidence": self.min_confidence,
+                "inference_timeout_ms": self.inference_timeout_ms,
+            },
             "temporal": {
                 "window": self.temporal.window,
                 "confirm_frames": self.temporal.confirm_frames,
@@ -603,10 +656,16 @@ def pipeline_from_environment(env=None) -> VisionPipeline:
     except ValueError:
         threshold = 0.6
     threshold = min(max(threshold, 0.01), 1.0)
+    try:
+        timeout_ms = int(env.get("VYRON_VISION_INFERENCE_TIMEOUT_MS", "1500"))
+    except ValueError:
+        timeout_ms = 1500
+    timeout_ms = min(max(timeout_ms, 50), 30000)
     return VisionPipeline(
         detector=None,
         min_confidence=threshold,
         model_status=inspection,
+        inference_timeout_ms=timeout_ms,
     )
 
 

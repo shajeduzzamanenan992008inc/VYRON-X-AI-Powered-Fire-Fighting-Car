@@ -8,6 +8,10 @@ the VoiceProvider protocol so they can be swapped.
 from __future__ import annotations
 
 import math
+import re
+import secrets
+import time
+import unicodedata
 from dataclasses import dataclass, field
 from typing import Callable, NoReturn, Optional, Protocol
 
@@ -93,6 +97,23 @@ class VoiceProvider(Protocol):
     def converse(self, text: str, context: ConversationContext, language: str) -> str: ...
 
 
+SENSITIVE_COMMANDS = frozenset({
+    CommandType.PUMP_ON,
+    CommandType.MOTION_FORWARD,
+    CommandType.MOTION_BACKWARD,
+    CommandType.MOTION_LEFT,
+    CommandType.MOTION_RIGHT,
+    CommandType.RESET,
+})
+_ZERO_WIDTH = dict.fromkeys(map(ord, "\u200b\u200c\u200d\ufeff"))
+
+
+def normalize_text(text: str) -> str:
+    """Canonical text for intent matching and confirmation binding."""
+    value = unicodedata.normalize("NFKC", str(text or "")).translate(_ZERO_WIDTH)
+    return re.sub(r"\s+", " ", value).strip()
+
+
 class VoiceProviderError(RuntimeError):
     """A voice operation failed or returned an unusable provider response."""
 
@@ -153,7 +174,7 @@ class VoiceConversationService:
                  languages: LanguageRegistry | None = None,
                  text_detector: TextLanguageDetector | None = None,
                  safety_gate: SafetyGate | None = None,
-                 hub=None):
+                 hub=None, pending_ttl_s: float = 60.0, clock=None):
         self.provider = provider
         self.languages = languages or LanguageRegistry()
         self.text_detector = text_detector or TextLanguageDetector(self.languages)
@@ -162,6 +183,9 @@ class VoiceConversationService:
         self._language = "en"
         self._turns: list[dict] = []
         self._failover_provider: VoiceProvider | None = None
+        self._pending: dict[str, dict] = {}
+        self._pending_ttl_s = max(5.0, float(pending_ttl_s))
+        self._clock = clock or time.monotonic
 
     def set_language(self, code: str) -> None:
         if self.languages.get(code):
@@ -180,9 +204,71 @@ class VoiceConversationService:
                 pass
         return ConversationContext()
 
-    def handle_text(self, text: str, caller_authenticated: bool = False) -> dict:
+    def _prune_pending(self) -> None:
+        now = self._clock()
+        for token in list(self._pending):
+            if self._pending[token]["expires"] <= now:
+                self._pending.pop(token, None)
+        while len(self._pending) > 128:
+            self._pending.pop(next(iter(self._pending)), None)
+
+    def _issue_confirmation(self, intent: Intent, text: str) -> str:
+        self._prune_pending()
+        token = secrets.token_urlsafe(18)
+        self._pending[token] = {
+            "type": intent.command_type,
+            "args": dict(intent.args),
+            "text": text,
+            "language": self._language,
+            "expires": self._clock() + self._pending_ttl_s,
+        }
+        return token
+
+    def _pop_confirmation(self, token: str, expected_type: CommandType,
+                          text: str) -> dict | None:
+        self._prune_pending()
+        entry = self._pending.get(token)
+        if entry is None:
+            return None
+        if entry["type"] != expected_type or entry["text"] != text:
+            return None
+        return self._pending.pop(token)
+
+    def confirm_pending(self, token: str,
+                        caller_authenticated: bool = False) -> dict:
+        """Execute one previously confirmed voice/text command, once."""
+        self._prune_pending()
+        entry = self._pending.pop(str(token or ""), None)
+        if not caller_authenticated:
+            return {"reply": "Please authenticate before controlling the vehicle.",
+                    "command_result": None, "confirmation_required": False,
+                    "language": self._language}
+        if entry is None:
+            return {"reply": "Confirmation expired or invalid. Repeat the command.",
+                    "command_result": None, "confirmation_required": False,
+                    "language": self._language}
+        command_type = entry["type"]
+        command = Command(type=command_type, args=entry["args"], source="voice")
+        if self.hub is None:
+            return {"reply": "Device link is not available.",
+                    "command_result": None, "confirmation_required": False,
+                    "language": entry["language"]}
+        ack = self.hub.submit(command)
+        return {
+            "reply": ("Command accepted: %s." % ack.detail) if ack.accepted
+                     else ("Command rejected: %s." % (ack.detail or ack.reason)),
+            "command_result": ack.to_dict(),
+            "confirmation_required": False,
+            "language": entry["language"],
+            "confirmed_command": command_type.value,
+        }
+
+    def handle_text(self, text: str, caller_authenticated: bool = False,
+                    require_confirmation: bool = False,
+                    confirmation_token: str = "") -> dict:
         """Process one user utterance (already transcribed). Returns a dict with
         language, reply text, and optional command result."""
+        text = normalize_text(text)
         # Language detection.
         detected = self.text_detector.detect(text)
         switched = should_switch(self._language, detected)
@@ -223,6 +309,25 @@ class VoiceConversationService:
             if not caller_authenticated:
                 reply = "Please authenticate before controlling the vehicle."
             else:
+                if (require_confirmation and intent.command_type in SENSITIVE_COMMANDS
+                        and self._pop_confirmation(confirmation_token, intent.command_type,
+                                                   text) is None):
+                    token = self._issue_confirmation(intent, text)
+                    turn = {
+                        "user": text,
+                        "language": self._language,
+                        "detected": detected.code,
+                        "confidence": detected.confidence,
+                        "switched": switched,
+                        "reply": ("Confirmation required for %s. Confirm before it is sent "
+                                  "to the vehicle." % intent.command_type.value),
+                        "command_result": None,
+                        "confirmation_required": True,
+                        "confirmation_token": token,
+                        "confirmation_expires_in": int(self._pending_ttl_s),
+                    }
+                    self._turns.append(turn)
+                    return turn
                 cmd = Command(type=intent.command_type, args=intent.args, source="voice")
                 if self.hub is not None:
                     # Safety gate is applied inside hub.submit.

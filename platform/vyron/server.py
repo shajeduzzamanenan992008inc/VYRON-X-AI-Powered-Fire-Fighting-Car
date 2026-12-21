@@ -28,10 +28,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse, urlsplit
 
+from .authz import (
+    AuthConfigError, allowed_commands, can, command_allowed, load_role_tokens,
+    match_role, role_permissions, valid_role,
+)
 from .config import load_dotenv
 from .hub import Hub
 from .mcp import McpService
-from .protocol import ProtocolError, Reject
+from .protocol import CommandType, ProtocolError, Reject
 
 MAX_BODY = 8192
 SESSION_TTL_SECONDS = 30 * 60
@@ -67,7 +71,8 @@ GET_ONLY_PATHS = {
     "/api/archive/export", "/api/whatsapp/status", "/api/camera/status",
     "/api/camera/frame", "/api/camera/media", "/api/voice/status",
     "/api/mcp/status", "/api/vision/status", "/api/vision/history",
-    "/api/telegram/status", "/api/ai/status",
+    "/api/telegram/status", "/api/ai/status", "/api/security/status",
+    "/api/auth/events",
 }
 POST_ONLY_PATHS = {
     "/api/session/logout", "/api/events/ticket", "/api/voice/transcribe",
@@ -76,6 +81,7 @@ POST_ONLY_PATHS = {
     "/api/archive/delete", "/api/vision/confirm", "/api/command", "/api/sim",
     "/api/deadman", "/api/voice/text", "/api/call", "/api/call/answer",
     "/api/call/verify", "/api/call/hangup", "/api/telegram/photo",
+    "/api/voice/confirm",
 }
 
 
@@ -130,7 +136,7 @@ class DashboardSessions:
 
     def __init__(self, clock=None):
         self._lock = threading.RLock()
-        self._sessions: dict[str, tuple[str, float]] = {}
+        self._sessions: dict[str, tuple[str, float, str]] = {}
         self._tickets: dict[str, tuple[str, float]] = {}
         self._clock = clock or time.monotonic
 
@@ -143,7 +149,10 @@ class DashboardSessions:
             if value[1] > now and value[0] in self._sessions
         }
 
-    def create(self, previous_id: str | None = None) -> tuple[str, str]:
+    def create(self, previous_id: str | None = None,
+               role: str = "admin") -> tuple[str, str]:
+        if not valid_role(role):
+            raise ValueError("unknown session role")
         now = self._clock()
         with self._lock:
             self._prune(now)
@@ -155,9 +164,29 @@ class DashboardSessions:
             session_id = secrets.token_urlsafe(32)
             csrf_token = secrets.token_urlsafe(32)
             self._sessions[session_id] = (
-                csrf_token, now + SESSION_TTL_SECONDS
+                csrf_token, now + SESSION_TTL_SECONDS, role
             )
             return session_id, csrf_token
+
+    def role(self, session_id: str) -> str | None:
+        now = self._clock()
+        with self._lock:
+            self._prune(now)
+            value = self._sessions.get(session_id)
+            return value[2] if value else None
+
+    def count(self) -> int:
+        with self._lock:
+            self._prune(self._clock())
+            return len(self._sessions)
+
+    def revoke_all(self) -> int:
+        """Revoke every browser session (credential rotation / admin action)."""
+        with self._lock:
+            count = len(self._sessions)
+            self._sessions.clear()
+            self._tickets.clear()
+            return count
 
     def csrf_token(self, session_id: str) -> str | None:
         now = self._clock()
@@ -253,12 +282,15 @@ class DashboardServer(ThreadingHTTPServer):
     def __init__(self, address, hub: Hub, token: str, web_dir: Path,
                  telephony=None, voice_service=None, whatsapp=None, archive=None,
                  camera=None, settings=None, media_sync=None, vision=None,
-                 telegram_status=None, telegram_photo_sender=None):
+                 telegram_status=None, telegram_photo_sender=None,
+                 role_tokens=None):
         super().__init__(
             address, _make_handler(hub, token, web_dir, telephony, voice_service,
                                    whatsapp, archive, camera, settings, media_sync,
-                                   vision, telegram_status, telegram_photo_sender)
+                                   vision, telegram_status, telegram_photo_sender,
+                                   role_tokens)
         )
+        self.role_tokens = dict(role_tokens or {"admin": token})
         self.hub, self.telephony, self.voice_service = hub, telephony, voice_service
         self.whatsapp, self.archive, self.camera = whatsapp, archive, camera
         self.settings, self.media_sync = settings, media_sync
@@ -270,8 +302,11 @@ class DashboardServer(ThreadingHTTPServer):
 def _make_handler(hub: Hub, token: str, web_dir: Path,
                   telephony=None, voice_service=None, whatsapp=None, archive=None,
                   camera=None, settings=None, media_sync=None, vision=None,
-                  telegram_status=None, telegram_photo_sender=None):
-    token_bytes = token.encode()
+                  telegram_status=None, telegram_photo_sender=None,
+                  role_tokens=None):
+    token_roles = dict(role_tokens or {"admin": token})
+    if "admin" not in token_roles:
+        token_roles["admin"] = token
     sessions = DashboardSessions()
     login_limiter = SlidingWindowLimiter(LOGIN_FAILURE_LIMIT, LOGIN_FAILURE_WINDOW_SECONDS)
     post_limiter = SlidingWindowLimiter(POST_RATE_LIMIT, POST_RATE_WINDOW_SECONDS)
@@ -328,6 +363,34 @@ def _make_handler(hub: Hub, token: str, web_dir: Path,
 
         def _authorised(self, params: dict | None = None) -> bool:
             return self._session_id() is not None
+
+        def _role(self) -> str | None:
+            session_id = self._session_id()
+            return sessions.role(session_id) if session_id else None
+
+        def _audit(self, event: str, success: bool = True, detail: str = "",
+                   role: str | None = None, permission: str = "") -> None:
+            if archive is None:
+                return
+            try:
+                archive.store.record("auth.event", {
+                    "event": str(event)[:64],
+                    "success": bool(success),
+                    "role": role if valid_role(role) else "",
+                    "permission": str(permission)[:64],
+                    "detail": str(detail)[:240],
+                    "client": str(self.client_address[0] if self.client_address else "")[:64],
+                })
+            except Exception:
+                # Audit failure must not turn a valid response into a 500.
+                pass
+
+        def _forbidden(self, permission: str, detail: str = "") -> None:
+            role = self._role()
+            self._audit("auth.permission_denied", False, detail or "denied", role, permission)
+            self._json(403, {
+                "error": "forbidden", "permission": permission, "role": role or "",
+            })
 
         def _origin_valid(self) -> bool:
             origin = self.headers.get("Origin", "")
@@ -464,10 +527,52 @@ def _make_handler(hub: Hub, token: str, web_dir: Path,
                 if not csrf_token:
                     self._json(401, {"error": "unauthorized"})
                     return
+                role = sessions.role(session_id) or ""
                 self._json(200, {
                     "csrf_token": csrf_token,
                     "expires_in": SESSION_TTL_SECONDS,
+                    "role": role,
+                    "permissions": role_permissions(role) if role else [],
+                    "commands": allowed_commands(role) if role else [],
                 })
+                return
+
+            if path == "/api/security/status":
+                if not self._authorised(params):
+                    self._json(401, {"error": "unauthorized"})
+                    return
+                if not can(self._role(), "settings.read"):
+                    self._forbidden("settings.read", "security status")
+                    return
+                self._json(200, {
+                    "roles_configured": sorted(token_roles),
+                    "active_sessions": sessions.count(),
+                    "session_ttl_seconds": SESSION_TTL_SECONDS,
+                    "max_active_sessions": MAX_ACTIVE_SESSIONS,
+                    "login_failure_limit": LOGIN_FAILURE_LIMIT,
+                    "login_failure_window_seconds": LOGIN_FAILURE_WINDOW_SECONDS,
+                    "csrf_required_for_posts": True,
+                    "tokens_exposed": False,
+                })
+                return
+
+            if path == "/api/auth/events":
+                if not self._authorised(params):
+                    self._json(401, {"error": "unauthorized"})
+                    return
+                if not can(self._role(), "auth.audit.read"):
+                    self._forbidden("auth.audit.read", "auth events")
+                    return
+                if archive is None:
+                    self._json(503, {"error": "archive unavailable"})
+                    return
+                try:
+                    limit = int((params.get("limit") or ["100"])[0])
+                except ValueError:
+                    self._json(400, {"error": "invalid limit"})
+                    return
+                limit = max(1, min(limit, 500))
+                self._json(200, archive.store.list_records("auth.event", limit=limit))
                 return
 
             if path == "/api/mcp":
@@ -669,6 +774,9 @@ def _make_handler(hub: Hub, token: str, web_dir: Path,
                     since = int(since_raw) if since_raw else None
                     before = int(before_raw) if before_raw else None
                     if path.endswith("/export"):
+                        if not can(self._role(), "archive.export"):
+                            self._forbidden("archive.export", "archive export")
+                            return
                         body = archive.store.export_json(kind, since, before)
                         self.send_response(200)
                         self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -745,6 +853,9 @@ def _make_handler(hub: Hub, token: str, web_dir: Path,
                 if not self._authorised(params):
                     self._json(401, {"error": "unauthorized"})
                     return
+                if not can(self._role(), "settings.read"):
+                    self._forbidden("settings.read", "settings")
+                    return
                 self._json(200, settings.status() if settings else {
                     "configured": {}, "values": {},
                     "restart_required": False, "secrets_are_hidden": True,
@@ -788,19 +899,24 @@ def _make_handler(hub: Hub, token: str, web_dir: Path,
                                {"Retry-After": str(LOGIN_FAILURE_WINDOW_SECONDS)})
                     return
                 supplied = self.headers.get("X-VYRON-Token", "")
-                if not self._origin_valid() or not supplied or not hmac.compare_digest(
-                    supplied.encode(), token_bytes
-                ):
+                role = match_role(supplied, token_roles) if self._origin_valid() else None
+                if not role:
                     if supplied:
                         login_limiter.record(client_ip)
+                    self._audit("auth.login_failed", False,
+                                "bad token or origin", "")
                     self._json(401, {"error": "unauthorized"})
                     return
                 login_limiter.reset(client_ip)
                 previous_id = self._session_id()
-                session_id, csrf_token = sessions.create(previous_id)
+                session_id, csrf_token = sessions.create(previous_id, role=role)
+                self._audit("auth.login_succeeded", True, "dashboard login", role)
                 response = json.dumps({
                     "csrf_token": csrf_token,
                     "expires_in": SESSION_TTL_SECONDS,
+                    "role": role,
+                    "permissions": role_permissions(role),
+                    "commands": allowed_commands(role),
                 }).encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
@@ -843,6 +959,9 @@ def _make_handler(hub: Hub, token: str, web_dir: Path,
                     return
 
             if path == "/api/mcp":
+                if not can(self._role(), "mcp"):
+                    self._forbidden("mcp", "MCP stream")
+                    return
                 try:
                     body = self._read_body()
                 except ProtocolError:
@@ -882,7 +1001,9 @@ def _make_handler(hub: Hub, token: str, web_dir: Path,
                 except ProtocolError as error:
                     self._json(400, {"error": error.detail})
                     return
+                role = sessions.role(session_id)
                 sessions.revoke(session_id)
+                self._audit("auth.logout", True, "dashboard logout", role)
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(b'{"logged_out":true}')))
@@ -920,6 +1041,7 @@ def _make_handler(hub: Hub, token: str, web_dir: Path,
                 if voice_service is None:
                     self._json(503, {"accepted": False, "error": "voice service unavailable"})
                     return
+                voice_can_command = can(self._role(), "voice.command")
                 api_key = str(os.environ.get("OPENAI_API_KEY") or "").strip()
                 if not api_key or api_key.startswith("CHANGE_ME"):
                     self._json(503, {"accepted": False, "error": "OpenAI speech-to-text is not configured"})
@@ -942,7 +1064,11 @@ def _make_handler(hub: Hub, token: str, web_dir: Path,
                         api_key, audio, media_type,
                         model=os.environ.get("VYRON_STT_MODEL", "gpt-4o-mini-transcribe"),
                     )
-                    turn = voice_service.handle_text(transcript, caller_authenticated=True)
+                    turn = voice_service.handle_text(
+                        transcript, caller_authenticated=voice_can_command,
+                        require_confirmation=voice_can_command,
+                        confirmation_token=self.headers.get("X-VYRON-Confirmation", ""),
+                    )
                     if archive is not None:
                         result = turn.get("command_result") or {}
                         try:
@@ -971,9 +1097,13 @@ def _make_handler(hub: Hub, token: str, web_dir: Path,
                 return
 
             if path == "/api/settings":
+                if not can(self._role(), "settings.write"):
+                    self._forbidden("settings.write", "settings save")
+                    return
                 if settings is None:
                     self._json(503, {"saved": False, "error": "settings store unavailable"})
                     return
+                secret_epoch_before = settings.secret_epoch()
                 try:
                     result = settings.save(payload)
                 except Exception as error:
@@ -1002,15 +1132,26 @@ def _make_handler(hub: Hub, token: str, web_dir: Path,
                             device_wifi = detail or "provisioning_failed"
                     else:
                         device_wifi = "saved_on_server_only"
+                secret_changed = settings.secret_epoch() != secret_epoch_before
+                if secret_changed:
+                    revoked = sessions.revoke_all()
+                    self._audit("auth.sessions_revoked", True,
+                                "credential changed; %d session(s) revoked" % revoked,
+                                self._role())
                 self._json(200, {
                     "saved": True,
                     "restart_required": result["restart_required"],
                     "device_wifi": device_wifi,
                     "settings": result,
+                    "secrets_changed": secret_changed,
+                    "session_invalidated": secret_changed,
                 })
                 return
 
             if path == "/api/camera/recording/delete":
+                if not can(self._role(), "media.delete"):
+                    self._forbidden("media.delete", "recording delete")
+                    return
                 if media_sync is None:
                     self._json(503, {"deleted": False, "error": "media service unavailable"})
                     return
@@ -1030,6 +1171,9 @@ def _make_handler(hub: Hub, token: str, web_dir: Path,
                 return
 
             if path == "/api/camera/analyze":
+                if not can(self._role(), "camera.control"):
+                    self._forbidden("camera.control", "camera analyse")
+                    return
                 if camera is None:
                     self._json(503, {"accepted": False, "error": "camera service unavailable"})
                     return
@@ -1092,6 +1236,9 @@ def _make_handler(hub: Hub, token: str, web_dir: Path,
                 return
 
             if path == "/api/camera/record/start":
+                if not can(self._role(), "camera.control"):
+                    self._forbidden("camera.control", "recording start")
+                    return
                 if camera is None:
                     self._json(503,{"accepted":False,"error":"camera unavailable"}); return
                 result=camera.start_recording()
@@ -1100,6 +1247,9 @@ def _make_handler(hub: Hub, token: str, web_dir: Path,
                 self._json(200 if result.get("accepted") else 409,result); return
 
             if path == "/api/camera/record/stop":
+                if not can(self._role(), "camera.control"):
+                    self._forbidden("camera.control", "recording stop")
+                    return
                 if camera is None:
                     self._json(503,{"accepted":False,"error":"camera unavailable"}); return
                 result=camera.stop_recording()
@@ -1110,6 +1260,9 @@ def _make_handler(hub: Hub, token: str, web_dir: Path,
                 self._json(200 if result.get("accepted") else 409,result); return
 
             if path == "/api/archive/delete":
+                if not can(self._role(), "archive.delete"):
+                    self._forbidden("archive.delete", "archive delete")
+                    return
                 if archive is None:
                     self._json(503, {"accepted": False, "error": "archive unavailable"})
                     return
@@ -1132,6 +1285,9 @@ def _make_handler(hub: Hub, token: str, web_dir: Path,
                 return
 
             if path == "/api/vision/confirm":
+                if not can(self._role(), "vision.confirm"):
+                    self._forbidden("vision.confirm", "vision confirmation")
+                    return
                 if vision is None:
                     self._json(503, {"accepted": False, "error": "vision pipeline unavailable"})
                     return
@@ -1190,6 +1346,9 @@ def _make_handler(hub: Hub, token: str, web_dir: Path,
                 return
 
             if path == "/api/telegram/photo":
+                if not can(self._role(), "telegram.photo"):
+                    self._forbidden("telegram.photo", "telegram photo")
+                    return
                 caption = str(payload.get("caption") or "").strip()
                 if len(caption) > 1024:
                     self._json(400, {"accepted": False, "error": "caption must be at most 1024 characters"})
@@ -1222,11 +1381,27 @@ def _make_handler(hub: Hub, token: str, web_dir: Path,
                 return
 
             if path == "/api/command":
+                role = self._role()
+                raw_type = payload.get("type")
+                try:
+                    command_type = CommandType(raw_type)
+                except (ValueError, TypeError):
+                    command_type = None
+                if command_type is None:
+                    if role not in ("admin", "operator"):
+                        self._forbidden("command.general", "unrecognised command")
+                        return
+                elif not command_allowed(role, command_type):
+                    self._forbidden("command.general", "command %s" % command_type.value)
+                    return
                 ack = hub.submit_payload(payload, payload.get("source") or "web")
                 self._json(200, ack.to_dict())
                 return
 
             if path == "/api/sim":
+                if not can(self._role(), "device.simulate"):
+                    self._forbidden("device.simulate", "simulation control")
+                    return
                 if not hub.device.simulated:
                     self._json(409, {"error": "device link is not a simulation"})
                     return
@@ -1241,12 +1416,43 @@ def _make_handler(hub: Hub, token: str, web_dir: Path,
                 return
 
             if path == "/api/deadman":
+                if not can(self._role(), "command.safe"):
+                    self._forbidden("command.safe", "deadman stop")
+                    return
                 ack = hub.deadman_stop(str(payload.get("source") or "web"))
                 self._json(200, ack.to_dict() if ack else {"accepted": False,
                                                            "reason": "NO_HELD_MOTION"})
                 return
 
+            if path == "/api/voice/confirm":
+                if not can(self._role(), "voice.command"):
+                    self._forbidden("voice.command", "voice confirmation")
+                    return
+                if voice_service is None:
+                    self._json(503, {"accepted": False, "error": "voice service unavailable"})
+                    return
+                token = str(payload.get("confirmation_token") or "")
+                if not token or len(token) > 256:
+                    self._json(400, {"accepted": False, "error": "confirmation_token is required"})
+                    return
+                turn = voice_service.confirm_pending(token, caller_authenticated=True)
+                if archive is not None and turn.get("command_result"):
+                    result = turn["command_result"]
+                    try:
+                        archive.store.record("ai.turn", {
+                            "input_mode": "confirmation",
+                            "reply": str(turn.get("reply") or "")[:500],
+                            "language": str(turn.get("language") or ""),
+                            "command_accepted": result.get("accepted"),
+                            "command_reason": str(result.get("reason") or ""),
+                        })
+                    except Exception:
+                        pass
+                self._json(200, turn)
+                return
+
             if path == "/api/voice/text":
+                voice_can_command = can(self._role(), "voice.command")
                 if voice_service is None:
                     self._json(503, {"accepted": False, "error": "voice service unavailable"})
                     return
@@ -1256,7 +1462,11 @@ def _make_handler(hub: Hub, token: str, web_dir: Path,
                     return
                 from .cloud_ai import AIProviderError
                 try:
-                    turn = voice_service.handle_text(question, caller_authenticated=True)
+                    turn = voice_service.handle_text(
+                        question, caller_authenticated=voice_can_command,
+                        require_confirmation=voice_can_command,
+                        confirmation_token=str(payload.get("confirmation_token") or ""),
+                    )
                 except AIProviderError as error:
                     self._json(502, {"accepted": False, "error": str(error)})
                     return
@@ -1277,6 +1487,9 @@ def _make_handler(hub: Hub, token: str, web_dir: Path,
                 return
 
             if path == "/api/call":
+                if not can(self._role(), "call.control"):
+                    self._forbidden("call.control", "outgoing call")
+                    return
                 if telephony is None or not telephony.status()["backend_available"]:
                     self._json(503, {"accepted": False, "error": "telephony backend not configured"})
                     return
@@ -1295,6 +1508,9 @@ def _make_handler(hub: Hub, token: str, web_dir: Path,
                 return
 
             if path == "/api/call/answer":
+                if not can(self._role(), "call.control"):
+                    self._forbidden("call.control", "call answer")
+                    return
                 if telephony is None or not telephony.status()["backend_available"]:
                     self._json(503, {"accepted": False, "error": "telephony backend not configured"})
                     return
@@ -1303,6 +1519,9 @@ def _make_handler(hub: Hub, token: str, web_dir: Path,
                 return
 
             if path == "/api/call/verify":
+                if not can(self._role(), "call.control"):
+                    self._forbidden("call.control", "call PIN verification")
+                    return
                 if telephony is None or not telephony.status()["backend_available"]:
                     self._json(503, {"accepted": False, "error": "telephony backend not configured"})
                     return
@@ -1315,6 +1534,9 @@ def _make_handler(hub: Hub, token: str, web_dir: Path,
                 return
 
             if path == "/api/call/hangup":
+                if not can(self._role(), "call.control"):
+                    self._forbidden("call.control", "call hangup")
+                    return
                 if telephony is None or not telephony.status()["backend_available"]:
                     self._json(503, {"accepted": False, "error": "telephony backend not configured"})
                     return
@@ -1443,7 +1665,8 @@ def main(argv=None) -> int:
 
     try:
         token = load_token()
-    except ConfigError as error:
+        role_tokens = load_role_tokens(token)
+    except (ConfigError, AuthConfigError) as error:
         print("Refusing to start: %s" % error, file=sys.stderr)
         print("Set a real token, for example:", file=sys.stderr)
         print('  export VYRON_DASHBOARD_TOKEN="$(python3 -c '
@@ -1567,7 +1790,7 @@ def main(argv=None) -> int:
         whatsapp=whatsapp, archive=archive_service, camera=camera,
         settings=settings_store, media_sync=media_sync_worker,
         vision=vision_pipeline, telegram_status=telegram_status_provider,
-        telegram_photo_sender=send_telegram_photo,
+        telegram_photo_sender=send_telegram_photo, role_tokens=role_tokens,
     )
     if tls_context is not None:
         server.socket = tls_context.wrap_socket(server.socket, server_side=True)
@@ -1703,6 +1926,7 @@ def main(argv=None) -> int:
              args.host, args.port, hub.device.name))
     if hub.device.simulated:
         print("WARNING: device link is SIMULATION. No hardware is connected.")
+    print("Dashboard roles configured: %s" % ", ".join(sorted(role_tokens)))
     try:
         server.serve_forever()
     except KeyboardInterrupt:

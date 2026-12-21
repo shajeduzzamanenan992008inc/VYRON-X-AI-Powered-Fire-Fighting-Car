@@ -6,6 +6,7 @@ read back to the browser.
 """
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import shlex
@@ -153,6 +154,7 @@ class SettingsStore:
         self.path = Path(path or default_path).expanduser().resolve()
         self._lock = threading.RLock()
         self._restart_required = False
+        self._replaced_at: dict[str, int] = {}
 
     def _read_lines(self) -> list[str]:
         if not self.path.is_file():
@@ -209,7 +211,34 @@ class SettingsStore:
                 "values": safe_values,
                 "restart_required": self._restart_required,
                 "secrets_are_hidden": True,
+                "rotation_supported": True,
+                "secret_versions": self._secret_versions(values),
+                "replaced_at_ms": dict(self._replaced_at),
             }
+
+    @staticmethod
+    def _fingerprint(key: str, value: str) -> str:
+        """Short keyed-ish fingerprint for rotation display; never the value."""
+        if not value:
+            return ""
+        return hashlib.sha256((key + "\x00" + value).encode("utf-8")).hexdigest()[:12]
+
+    def _secret_versions(self, values: dict[str, str] | None = None) -> dict[str, str]:
+        values = self._read_values() if values is None else values
+        return {
+            key: self._fingerprint(key, values.get(key, ""))
+            for key in sorted(SECRET_KEYS)
+            if values.get(key) and not values[key].startswith("CHANGE_ME")
+        }
+
+    def secret_epoch(self) -> str:
+        """Digest of current secret values; changes when any secret changes."""
+        with self._lock:
+            values = self._read_values()
+            joined = "\n".join(
+                key + "=" + values.get(key, "") for key in sorted(SECRET_KEYS)
+            )
+            return hashlib.sha256(joined.encode("utf-8")).hexdigest()
 
     def save(self, updates: dict) -> dict:
         if not isinstance(updates, dict) or not updates:
@@ -246,6 +275,8 @@ class SettingsStore:
                 os.replace(temporary, self.path)
                 for key, value in cleaned.items():
                     os.environ[key] = value
+                    if key in SECRET_KEYS:
+                        self._replaced_at[key] = int(__import__("time").time() * 1000)
                 self._restart_required = True
             except Exception:
                 try:

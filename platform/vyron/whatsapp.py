@@ -14,6 +14,7 @@ import os
 import queue
 import re
 import threading
+import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -96,7 +97,8 @@ def _http_post(url: str, headers: dict, payload: dict, timeout: float = 15.0) ->
 class WhatsAppIntegration:
     def __init__(self, config: WhatsAppConfig,
                  on_message: Callable[[str, str], str] | None = None,
-                 api=None, queue_size: int = 256):
+                 api=None, queue_size: int = 256, retry_attempts: int = 2,
+                 retry_backoff_s: float = 0.25, sleeper=None):
         self.config = config
         self._on_message = on_message or (lambda sender, body: "")
         self._api = api or _http_post
@@ -112,6 +114,10 @@ class WhatsAppIntegration:
         self.failed_count = 0
         self.deduplicated_count = 0
         self.ignored_unauthorised = 0
+        self.retried_count = 0
+        self.retry_attempts = max(0, min(int(retry_attempts), 5))
+        self.retry_backoff_s = max(0.0, float(retry_backoff_s))
+        self._sleeper = sleeper or time.sleep
 
     def start(self) -> None:
         if self._thread is not None and self._thread.is_alive():
@@ -225,6 +231,7 @@ class WhatsAppIntegration:
                 "failed": self.failed_count,
                 "deduplicated": self.deduplicated_count,
                 "ignored_unauthorised": self.ignored_unauthorised,
+                "retried": self.retried_count,
             }
 
     def _send(self, recipient: str, message: str) -> None:
@@ -239,10 +246,19 @@ class WhatsAppIntegration:
             "type": "text",
             "text": {"preview_url": False, "body": message},
         }
-        self._api(
-            url, {"Authorization": "Bearer " + self.config.access_token},
-            payload, timeout=15.0,
-        )
+        for attempt in range(self.retry_attempts + 1):
+            try:
+                self._api(
+                    url, {"Authorization": "Bearer " + self.config.access_token},
+                    payload, timeout=15.0,
+                )
+                return
+            except Exception:
+                if attempt >= self.retry_attempts:
+                    raise
+                with self._lock:
+                    self.retried_count += 1
+                self._sleeper(self.retry_backoff_s * (2 ** attempt))
 
     def _run(self) -> None:
         while not self._stop.is_set() or not self._queue.empty():

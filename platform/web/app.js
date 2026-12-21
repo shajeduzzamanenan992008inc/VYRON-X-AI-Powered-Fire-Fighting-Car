@@ -9,7 +9,8 @@
   var state = {
     timeline: [], source: null, joystick: null, current: null,
     csrf: "", authenticated: false, streamTimer: null, streamGeneration: 0,
-    voiceStatusTimer: null, actuationBusy: false, latestVisionEvent: null
+    voiceStatusTimer: null, actuationBusy: false, latestVisionEvent: null,
+    role: "", permissions: [], pendingVoiceConfirm: ""
   };
   var el = function (id) { return document.getElementById(id); };
 
@@ -42,6 +43,54 @@
     el("authMsg").textContent = message || "Session expired. Connect again.";
   }
 
+  function applyRole(data) {
+    var role = (data && data.role) || "observer";
+    var permissions = (data && data.permissions) || [];
+    state.role = role;
+    state.permissions = permissions;
+    var chip = el("roleChip");
+    if (chip) {
+      chip.textContent = "role: " + role;
+      chip.classList.remove("hidden");
+      chip.className = "chip " + (role === "observer" ? "warn" :
+        (role === "admin" ? "ok" : ""));
+    }
+    var canGeneral = permissions.indexOf("command.general") >= 0;
+    var canSafe = permissions.indexOf("command.safe") >= 0;
+    document.querySelectorAll("[data-actuation]").forEach(function (button) {
+      button.disabled = !canGeneral;
+    });
+    document.querySelectorAll("[data-cmd]").forEach(function (button) {
+      var safe = button.dataset.cmd === "motion.stop" ||
+        button.dataset.cmd === "pump.off";
+      button.disabled = !(safe ? canSafe : canGeneral);
+    });
+    if (el("estopBtn")) el("estopBtn").disabled = !canSafe;
+    if (el("joy")) {
+      el("joy").setAttribute("aria-disabled", canGeneral ? "false" : "true");
+      el("joy").tabIndex = canGeneral ? 0 : -1;
+    }
+    var cameraOn = permissions.indexOf("camera.control") >= 0;
+    ["cameraAnalyze", "cameraRecordStart", "cameraRecordStop",
+      "cameraTelegramPhoto"].forEach(function (id) {
+      if (el(id)) el(id).disabled = !cameraOn;
+    });
+    if (permissions.indexOf("vision.confirm") < 0) {
+      ["visionConfirmFire", "visionConfirmSmoke", "visionFalseAlarm",
+        "visionNeedsInspection"].forEach(function (id) {
+        if (el(id)) el(id).disabled = true;
+      });
+    }
+    var settingsCard = el("settingsCard");
+    if (settingsCard) settingsCard.classList.toggle(
+      "hidden", permissions.indexOf("settings.read") < 0
+    );
+    var deleteButton = el("archiveDeleteOld");
+    if (deleteButton && permissions.indexOf("archive.delete") < 0) {
+      deleteButton.disabled = true;
+    }
+  }
+
   function startAuthenticated() {
     state.authenticated = true;
     apiFetch("/api/state")
@@ -57,7 +106,8 @@
         el("authMsg").textContent = "";
         render(snap);
         startStream();
-        if (typeof state.settingsRefresh === "function") state.settingsRefresh();
+        if (state.permissions.indexOf("settings.read") >= 0 &&
+            typeof state.settingsRefresh === "function") state.settingsRefresh();
         if (typeof state.archiveRefresh === "function") state.archiveRefresh();
         if (typeof state.aiRefresh === "function") state.aiRefresh();
         if (typeof state.cameraRefresh === "function") state.cameraRefresh();
@@ -92,6 +142,7 @@
       })
       .then(function (data) {
         state.csrf = data.csrf_token;
+        applyRole(data);
         el("token").value = "";
         startAuthenticated();
       })
@@ -160,6 +211,7 @@
       .then(function (data) {
         if (!data || !data.csrf_token) return;
         state.csrf = data.csrf_token;
+        applyRole(data);
         startAuthenticated();
       })
       .catch(function () {});
@@ -457,15 +509,57 @@
         .then(function (data) { el("voiceMsg").textContent = JSON.stringify(data); });
     });
 
+    function showVoiceConfirmation(data) {
+      var button = el("assistantConfirmBtn");
+      if (data && data.confirmation_required && data.confirmation_token) {
+        state.pendingVoiceConfirm = data.confirmation_token;
+        if (button) button.classList.remove("hidden");
+      } else {
+        state.pendingVoiceConfirm = "";
+        if (button) button.classList.add("hidden");
+      }
+    }
+
     function sendAssistantText() {
       var input = el("assistantText");
       var question = input.value.trim();
       if (!question) return;
       el("assistantReply").textContent = "Processing…";
+      var payload = { text: question };
+      if (state.pendingVoiceConfirm) {
+        payload.confirmation_token = state.pendingVoiceConfirm;
+      }
       apiFetch("/api/voice/text", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: question })
+        body: JSON.stringify(payload)
+      }).then(function (response) {
+        return response.json().then(function (data) {
+          if (!response.ok) throw new Error(data.error || ("HTTP " + response.status));
+          return data;
+        });
+      }).then(function (data) {
+        el("assistantReply").textContent = data.reply || "No response";
+        lastAssistantReply = data.reply || "";
+        showVoiceConfirmation(data);
+        if (data.command_result) {
+          var ack = data.command_result;
+          logLine(el("cmdLog"), !!ack.accepted, "text",
+            ack.detail || ack.reason || (ack.accepted ? "accepted" : "rejected"));
+        }
+        if (!data.confirmation_required) input.value = "";
+      }).catch(function (error) {
+        el("assistantReply").textContent = "Assistant error: " + error.message;
+      });
+    }
+
+    function confirmAssistantCommand() {
+      if (!state.pendingVoiceConfirm) return;
+      el("assistantReply").textContent = "Sending confirmed command…";
+      apiFetch("/api/voice/confirm", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirmation_token: state.pendingVoiceConfirm })
       }).then(function (response) {
         return response.json().then(function (data) {
           if (!response.ok) throw new Error(data.error || ("HTTP " + response.status));
@@ -476,12 +570,14 @@
         lastAssistantReply = data.reply || "";
         if (data.command_result) {
           var ack = data.command_result;
-          logLine(el("cmdLog"), !!ack.accepted, "text",
+          showCommandDecision(ack);
+          logLine(el("cmdLog"), !!ack.accepted, "confirmed",
             ack.detail || ack.reason || (ack.accepted ? "accepted" : "rejected"));
         }
-        input.value = "";
+        state.pendingVoiceConfirm = "";
+        el("assistantConfirmBtn").classList.add("hidden");
       }).catch(function (error) {
-        el("assistantReply").textContent = "Assistant error: " + error.message;
+        el("assistantReply").textContent = "Confirmation failed: " + error.message;
       });
     }
     function stopMicrophoneTracks() {
@@ -576,6 +672,7 @@
             el("assistantText").value = data.transcript || "";
             el("assistantReply").textContent = data.reply || "No response";
             lastAssistantReply = data.reply || "";
+            showVoiceConfirmation(data);
             el("voiceSessionStatus").textContent = "Idle";
             el("detectedLanguageStatus").textContent =
               data.language || "Provider did not report";
@@ -642,6 +739,7 @@
     });
 
     el("assistantSendBtn").addEventListener("click", sendAssistantText);
+    el("assistantConfirmBtn").addEventListener("click", confirmAssistantCommand);
     el("assistantText").addEventListener("keydown", function (event) {
       if (event.key === "Enter") sendAssistantText();
     });
