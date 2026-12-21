@@ -1,0 +1,74 @@
+# Phase 13 Dashboard Redesign Report
+
+## Baseline and delivery scope
+
+- Verified base: `07deb363691ed4b3c4f3255a20f4f82a1cc1f9260fe5758b4040af19519ad6c9`.
+- Phase 13 branch: `phase13/visual-design`.
+- Baseline PRs #6 and #7 are merged to `main`.
+- Baseline Actions Run #81 completed successfully at the verified SHA with all
+  eight jobs passing: Python platform tests, firmware host tests and six board
+  compilation targets. This verifies the baseline only, not the Phase 13
+  branch.
+- Current implementation scope: `platform/web/index.html` and
+  `platform/web/style.css`, plus README presentation and correction of stale
+  asset-usage examples.
+- Existing `platform/web/app.js`, backend APIs, command behavior, protocol and
+  safety checks were not changed.
+
+## Design changes
+
+- Reworked the dashboard into a dark, fire-rescue command-center presentation
+  with shared fire, charcoal, text and semantic status tokens.
+- Added responsive panel/layout rules, touch-friendly control sizing, keyboard
+  focus styling, descriptive section/control labels, and reduced-motion
+  handling.
+- Differentiated emergency, warning, safe, information, disabled and unknown
+  states; visual states do not create or confirm real device state.
+- Retained existing controls and their JavaScript/API contract instead of
+  introducing mock success responses or new control paths.
+- Used fire/AI imagery as design reference in documentation only. No concept
+  art is presented as a live camera feed or verified detection.
+
+## Existing asset and README use
+
+The README now uses existing VYRON-X brand and system illustrations with
+explicit concept-art caveats. The `assets/README-usage.md` examples now point
+to the actual centralized `assets/` paths rather than the stale `docs/boards/`
+locations. The supplied board-art library includes platforms that are not
+supported by VYRON-X; it must not be used to imply support for those boards.
+See the [asset usage matrix](PHASE_13_ASSET_USAGE_MATRIX.md).
+
+## Behavior and safety boundary
+
+No client-side command dispatch, auth, device identity, telemetry interpretation
+or safety behavior was added or bypassed by this visual-only change. The
+firmware remains the final physical safety authority. This redesign does not
+make embedded dashboard HTTP safe for public access and does not add TLS,
+authentication, camera hardware, fire classification, autonomy or suppression
+capability.
+
+## Verification
+
+The dashboard implementation agent reported successful:
+
+- `node --check platform/web/app.js`
+- `git diff --check`
+- HTML ID/reference checks.
+- CSS structure and reduced-motion checks.
+
+No dedicated frontend test runner or browser E2E configuration is present in
+the tracked repository. No browser instance was available for visual
+desktop/tablet/mobile inspection in this environment, so actual responsive
+rendering, contrast ratios and every interactive control remain `NOT VERIFIED`
+in a browser. Static asset-reference validation is recorded separately.
+
+## Remaining limitations
+
+- No screenshots were fabricated; no real connected-device data was attached.
+- Dashboard visual states still depend on the existing backend response and
+  cannot prove physical hardware operation.
+- Browser-level interaction, mobile viewport testing, keyboard-only workflow
+  and automated contrast testing are still required before production use.
+- HTTPS/TLS, secure remote access and device authentication remain separate
+  deployment/security requirements; this design change does not satisfy them.
+
