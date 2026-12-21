@@ -159,7 +159,10 @@ class WhatsAppIntegration:
                     sender_raw = str(message.get("from") or "")
                     sender = _normalise_number(sender_raw)
                     message_id = str(message.get("id") or "")[:160]
-                    body = str((message.get("text") or {}).get("body") or "").strip()
+                    text = message.get("text")
+                    if not isinstance(text, dict):
+                        continue
+                    body = str(text.get("body") or "").strip()
                     if not sender or sender not in self.config.allowed_numbers or not message_id:
                         continue
                     if not body or len(body) > 4000:
@@ -167,16 +170,16 @@ class WhatsAppIntegration:
                     with self._lock:
                         if message_id in self._seen:
                             continue
+                        try:
+                            self._queue.put_nowait((sender, body))
+                        except queue.Full:
+                            self.last_error = "WhatsApp inbound queue full"
+                            return False
                         self._seen.add(message_id)
                         self._seen_order.append(message_id)
                         if len(self._seen_order) > 2048:
                             expired = self._seen_order.pop(0)
                             self._seen.discard(expired)
-                    try:
-                        self._queue.put_nowait((sender, body))
-                    except queue.Full:
-                        self.last_error = "WhatsApp inbound queue full"
-                        return False
         return True
 
     def send_text(self, recipient: str, message: str) -> bool:
