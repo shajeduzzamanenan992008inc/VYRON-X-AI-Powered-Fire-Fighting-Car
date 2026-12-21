@@ -88,9 +88,19 @@ void SerialBridgeSink::parseTelemetryLine(const std::string& line, uint64_t now_
   vyron::TelemetrySnapshot next = snapshot_;
   std::string value;
   if (findTokenValue(line, "state", value)) next.state = value;
-  if (findTokenValue(line, "flame", value) && value.size() == 3) {
-    // Flame bits are presence flags in the existing telemetry line.
+  if (findTokenValue(line, "flame", value) && value.size() >= 3) {
+    for (std::size_t i = 0; i < 3; ++i) {
+      next.flame[i] = value[i] == '1';
+    }
   }
+  if (findTokenValue(line, "gas", value)) next.gas = value == "1";
+  if (findTokenValue(line, "motor", value)) next.motor = value;
+  if (findTokenValue(line, "speed", value)) next.speed_pct = std::atoi(value.c_str());
+  if (findTokenValue(line, "mode", value)) next.mode = value;
+  if (findTokenValue(line, "servo", value)) next.servo_angle = std::atoi(value.c_str());
+  if (findTokenValue(line, "dist", value)) next.distance_cm = std::atoi(value.c_str());
+  if (findTokenValue(line, "distv", value)) next.distance_valid = value == "1";
+  if (findTokenValue(line, "temp", value)) next.temperature_c = std::atof(value.c_str());
   if (findTokenValue(line, "pump", value)) next.pump = value == "1";
   if (findTokenValue(line, "batt", value)) {
     next.battery_v = std::atof(value.c_str());

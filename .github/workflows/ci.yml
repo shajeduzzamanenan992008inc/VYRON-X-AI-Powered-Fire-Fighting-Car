@@ -42,6 +42,9 @@ jobs:
       - name: Run dashboard HTTP end-to-end smoke test
         working-directory: platform
         run: node tools/e2e_http_smoke.mjs
+      - name: Run dashboard browser end-to-end smoke test
+        working-directory: platform
+        run: node tools/e2e_browser_smoke.mjs
 
   firmware-host-tests:
     name: Firmware host logic tests

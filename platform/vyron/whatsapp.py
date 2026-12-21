@@ -107,6 +107,11 @@ class WhatsAppIntegration:
         self._seen_order: list[str] = []
         self._lock = threading.Lock()
         self.last_error = ""
+        self.received_count = 0
+        self.sent_count = 0
+        self.failed_count = 0
+        self.deduplicated_count = 0
+        self.ignored_unauthorised = 0
 
     def start(self) -> None:
         if self._thread is not None and self._thread.is_alive():
@@ -164,11 +169,15 @@ class WhatsAppIntegration:
                         continue
                     body = str(text.get("body") or "").strip()
                     if not sender or sender not in self.config.allowed_numbers or not message_id:
+                        if sender and sender not in self.config.allowed_numbers:
+                            with self._lock:
+                                self.ignored_unauthorised += 1
                         continue
                     if not body or len(body) > 4000:
                         continue
                     with self._lock:
                         if message_id in self._seen:
+                            self.deduplicated_count += 1
                             continue
                         try:
                             self._queue.put_nowait((sender, body))
@@ -177,6 +186,7 @@ class WhatsAppIntegration:
                             return False
                         self._seen.add(message_id)
                         self._seen_order.append(message_id)
+                        self.received_count += 1
                         if len(self._seen_order) > 2048:
                             expired = self._seen_order.pop(0)
                             self._seen.discard(expired)
@@ -203,13 +213,19 @@ class WhatsAppIntegration:
             return False
 
     def status(self) -> dict:
-        return {
-            "configured": True,
-            "worker_running": bool(self._thread and self._thread.is_alive()),
-            "allowed_recipients": len(self.config.allowed_numbers),
-            "queue_depth": self._queue.qsize(),
-            "last_error": self.last_error,
-        }
+        with self._lock:
+            return {
+                "configured": True,
+                "worker_running": bool(self._thread and self._thread.is_alive()),
+                "allowed_recipients": len(self.config.allowed_numbers),
+                "queue_depth": self._queue.qsize(),
+                "last_error": self.last_error,
+                "received": self.received_count,
+                "sent": self.sent_count,
+                "failed": self.failed_count,
+                "deduplicated": self.deduplicated_count,
+                "ignored_unauthorised": self.ignored_unauthorised,
+            }
 
     def _send(self, recipient: str, message: str) -> None:
         url = (
@@ -239,14 +255,22 @@ class WhatsAppIntegration:
                     reply = self._on_message(recipient, message)
                     if reply:
                         self._send(recipient, str(reply)[:4000])
+                        with self._lock:
+                            self.sent_count += 1
                 else:
                     for target in sorted(self.config.allowed_numbers):
                         try:
                             self._send(target, message)
+                            with self._lock:
+                                self.sent_count += 1
                         except WhatsAppError as error:
                             self.last_error = str(error)
+                            with self._lock:
+                                self.failed_count += 1
             except Exception as error:
                 self.last_error = "WhatsApp worker error: %s" % type(error).__name__
+                with self._lock:
+                    self.failed_count += 1
             finally:
                 self._queue.task_done()
 

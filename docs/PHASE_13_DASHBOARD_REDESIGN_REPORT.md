@@ -81,3 +81,20 @@ in a browser. Static asset-reference validation is recorded separately.
 - Browser-rendered desktop/tablet/mobile visual review, keyboard workflow and
   automated contrast checks remain `NOT VERIFIED`.
 
+## Dated correction (2026-12-21, Phase 14)
+
+Phase 14 audit found and fixed a real defect in the merged Phase 13 design:
+`index.html` references `../../assets/logo-wordmark.svg`, but the dashboard
+server did not serve `/assets/*`, so the brand logo returned 404. The server
+now serves a constrained set of image assets from the root `assets/` folder
+and `/favicon.ico`.
+
+Phase 14 also added: flame/gas tiles and a text alert banner, communications
+status tiles (Telegram, WhatsApp, SIM800L, cloud), advisory vision history
+with human confirmation buttons, a Telegram snapshot button, a pending lock
+that disables other actuation buttons while a command is in flight (E-stop and
+STOP stay enabled), and a real-Chrome browser E2E test covering desktop,
+tablet and mobile emulation, keyboard Tab focus and reduced-motion. Automated
+contrast measurement is still NOT VERIFIED; see
+`docs/PHASE_14_INTEGRATION_VERIFICATION.md`.
+

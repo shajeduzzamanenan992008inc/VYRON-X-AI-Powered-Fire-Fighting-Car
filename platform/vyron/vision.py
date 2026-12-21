@@ -53,6 +53,43 @@ class FrameMeta:
     captured_at_ms: int = 0
 
 
+def jpeg_dimensions(frame: bytes) -> tuple[int, int]:
+    """Read width and height from a JPEG SOF marker without an image library."""
+    data = bytes(frame) if isinstance(frame, (bytes, bytearray)) else b""
+    if len(data) < 4 or data[:2] != b"\xff\xd8":
+        raise FrameRejected("not a JPEG frame")
+    index = 2
+    sof_markers = {0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7,
+                   0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF}
+    while index + 1 < len(data):
+        if data[index] != 0xFF:
+            index += 1
+            continue
+        while index < len(data) and data[index] == 0xFF:
+            index += 1
+        if index >= len(data):
+            break
+        marker = data[index]
+        index += 1
+        if marker in (0xD8, 0xD9) or 0xD0 <= marker <= 0xD7 or marker == 0x01:
+            continue
+        if index + 2 > len(data):
+            break
+        segment_length = (data[index] << 8) | data[index + 1]
+        if segment_length < 2 or index + segment_length > len(data):
+            raise FrameRejected("truncated JPEG segment")
+        if marker in sof_markers:
+            if segment_length < 7:
+                raise FrameRejected("invalid JPEG frame header")
+            height = (data[index + 3] << 8) | data[index + 4]
+            width = (data[index + 5] << 8) | data[index + 6]
+            if width < 1 or height < 1:
+                raise FrameRejected("invalid JPEG dimensions")
+            return width, height
+        index += segment_length
+    raise FrameRejected("JPEG frame has no size header")
+
+
 @dataclass(frozen=True)
 class FrameCheck:
     accepted: bool

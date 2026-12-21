@@ -6,6 +6,7 @@
 #include <esp_log.h>
 #include <esp_timer.h>
 
+#include <cstdio>
 #include <cstring>
 #include <string>
 
@@ -42,13 +43,36 @@ void sendJson(httpd_req_t* request, const std::string& body, int status = 200) {
   httpd_resp_send(request, body.c_str(), static_cast<ssize_t>(body.size()));
 }
 
+std::string jsonEscape(const std::string& input) {
+  std::string out;
+  out.reserve(input.size() + 8);
+  for (const unsigned char ch : input) {
+    switch (ch) {
+      case '"': out += "\\\""; break;
+      case '\\': out += "\\\\"; break;
+      case '\n': out += "\\n"; break;
+      case '\r': out += "\\r"; break;
+      case '\t': out += "\\t"; break;
+      default:
+        if (ch < 0x20) {
+          char buffer[7];
+          std::snprintf(buffer, sizeof(buffer), "\\u%04x", ch);
+          out += buffer;
+        } else {
+          out.push_back(static_cast<char>(ch));
+        }
+    }
+  }
+  return out;
+}
+
 std::string errorJson(const std::string& id, int code, const std::string& message) {
-  return "{\"jsonrpc\":\"2.0\",\"id\":\"" + id + "\",\"error\":{\"code\":" +
-         std::to_string(code) + ",\"message\":\"" + message + "\"}}";
+  return "{\"jsonrpc\":\"2.0\",\"id\":\"" + jsonEscape(id) + "\",\"error\":{\"code\":" +
+         std::to_string(code) + ",\"message\":\"" + jsonEscape(message) + "\"}}";
 }
 
 std::string resultJson(const std::string& id, const std::string& result) {
-  return "{\"jsonrpc\":\"2.0\",\"id\":\"" + id + "\",\"result\":" + result + "}";
+  return "{\"jsonrpc\":\"2.0\",\"id\":\"" + jsonEscape(id) + "\",\"result\":" + result + "}";
 }
 
 esp_err_t mcpHandler(httpd_req_t* request) {
@@ -84,7 +108,7 @@ esp_err_t mcpHandler(httpd_req_t* request) {
   if (methodName == "initialize") {
     sendJson(request, resultJson(id, g_bridge->initializeResultJson()));
   } else if (methodName == "notifications/initialized") {
-    sendJson(request, "{\"jsonrpc\":\"2.0\",\"id\":\"" + id + "\",\"result\":{}}");
+    sendJson(request, resultJson(id, "{}"));
   } else if (methodName == "tools/list") {
     sendJson(request, resultJson(id, g_bridge->toolListJson()));
   } else if (methodName == "session/open") {
@@ -92,7 +116,7 @@ esp_err_t mcpHandler(httpd_req_t* request) {
     if (!opened.ok) {
       sendJson(request, errorJson(id, opened.error_code, opened.error_message), 400);
     } else {
-      sendJson(request, resultJson(id, "{\"session\":\"" + opened.content_text + "\"}"));
+      sendJson(request, resultJson(id, "{\"session\":\"" + jsonEscape(opened.content_text) + "\"}"));
     }
   } else if (methodName == "session/close") {
     const auto closed = g_bridge->closeSession(headerValue(request, "X-VYRON-Session"), now);

@@ -149,6 +149,63 @@ class ArchiveStore:
                            "count":len(records),"records":records},
                           ensure_ascii=False,indent=2,allow_nan=False).encode()
 
+    def import_records(self, backup):
+        """Restore records from an export_json backup. Idempotent by record_id.
+
+        Imported records are left unsynced so cloud sync can upload them again.
+        Invalid entries are rejected and reported; valid entries are restored.
+        """
+        if isinstance(backup, (bytes, bytearray)):
+            try:
+                backup = json.loads(bytes(backup).decode("utf-8"))
+            except (UnicodeDecodeError, ValueError):
+                raise ValueError("backup is not valid UTF-8 JSON") from None
+        if not isinstance(backup, dict):
+            raise ValueError("backup must be a JSON object")
+        if backup.get("schema_version") != 1:
+            raise ValueError("unsupported backup schema_version")
+        records = backup.get("records")
+        if not isinstance(records, list):
+            raise ValueError("backup records must be a list")
+        if len(records) > 200000:
+            raise ValueError("backup has more than 200000 records")
+        imported = skipped = 0
+        errors = []
+        with self.lock:
+            for index, item in enumerate(records):
+                if not isinstance(item, dict):
+                    errors.append("record %d is not an object" % index)
+                    continue
+                rid = item.get("record_id")
+                kind = str(item.get("record_type") or "").strip().lower()
+                stamp = item.get("recorded_at_ms")
+                payload = item.get("payload")
+                sequence = item.get("sequence")
+                if (not isinstance(rid, str) or not rid or len(rid) > 180
+                        or not re.fullmatch(r"[a-z][a-z0-9_.-]{0,63}", kind)
+                        or not isinstance(stamp, int) or isinstance(stamp, bool) or stamp < 0
+                        or not isinstance(payload, dict)
+                        or (sequence is not None and
+                            (not isinstance(sequence, int) or isinstance(sequence, bool)))):
+                    errors.append("record %d is invalid" % index)
+                    continue
+                try:
+                    raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+                except (TypeError, ValueError):
+                    errors.append("record %d payload is not JSON-safe" % index)
+                    continue
+                cursor = self.db.execute(
+                    "INSERT OR IGNORE INTO archive_records"
+                    "(record_id,sequence,record_type,recorded_at_ms,payload_json) VALUES(?,?,?,?,?)",
+                    (rid, sequence, kind, stamp, raw))
+                if cursor.rowcount:
+                    imported += 1
+                else:
+                    skipped += 1
+            self.db.commit()
+        return {"imported": imported, "skipped": skipped,
+                "invalid": len(errors), "errors": errors[:20]}
+
 class SupabaseArchiveClient:
     """PostgREST client. Only service-role/secret keys are accepted."""
     def __init__(self, project_url, secret_key, table="vyron_records", transport=None):

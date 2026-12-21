@@ -49,21 +49,33 @@ STATIC_FILES = {
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/style.css": ("style.css", "text/css; charset=utf-8"),
 }
+ASSETS_DIR = Path(__file__).resolve().parents[2] / "assets"
+ASSET_CONTENT_TYPES = {
+    "png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg",
+    "webp": "image/webp", "gif": "image/gif", "svg": "image/svg+xml",
+    "ico": "image/x-icon",
+}
+VISION_CONFIRM_DECISIONS = {
+    "fire_observed": "flame",
+    "smoke_observed": "smoke",
+    "false_alarm": None,
+    "needs_inspection": None,
+}
 GET_ONLY_PATHS = {
     "/api/health", "/api/state", "/api/events", "/api/eventlog",
     "/api/telephony", "/api/archive/status", "/api/archive",
     "/api/archive/export", "/api/whatsapp/status", "/api/camera/status",
     "/api/camera/frame", "/api/camera/media", "/api/voice/status",
-    "/api/mcp/status", "/api/vision/status",
-    "/api/ai/status",
+    "/api/mcp/status", "/api/vision/status", "/api/vision/history",
+    "/api/telegram/status", "/api/ai/status",
 }
 POST_ONLY_PATHS = {
     "/api/session/logout", "/api/events/ticket", "/api/voice/transcribe",
     "/api/camera/recording/delete", "/api/camera/analyze",
     "/api/camera/record/start", "/api/camera/record/stop",
-    "/api/archive/delete", "/api/command", "/api/sim", "/api/deadman",
-    "/api/voice/text", "/api/call", "/api/call/answer", "/api/call/verify",
-    "/api/call/hangup",
+    "/api/archive/delete", "/api/vision/confirm", "/api/command", "/api/sim",
+    "/api/deadman", "/api/voice/text", "/api/call", "/api/call/answer",
+    "/api/call/verify", "/api/call/hangup", "/api/telegram/photo",
 }
 
 
@@ -240,21 +252,25 @@ class DashboardServer(ThreadingHTTPServer):
 
     def __init__(self, address, hub: Hub, token: str, web_dir: Path,
                  telephony=None, voice_service=None, whatsapp=None, archive=None,
-                 camera=None, settings=None, media_sync=None, vision=None):
+                 camera=None, settings=None, media_sync=None, vision=None,
+                 telegram_status=None, telegram_photo_sender=None):
         super().__init__(
             address, _make_handler(hub, token, web_dir, telephony, voice_service,
                                    whatsapp, archive, camera, settings, media_sync,
-                                   vision)
+                                   vision, telegram_status, telegram_photo_sender)
         )
         self.hub, self.telephony, self.voice_service = hub, telephony, voice_service
         self.whatsapp, self.archive, self.camera = whatsapp, archive, camera
         self.settings, self.media_sync = settings, media_sync
         self.vision = vision
+        self.telegram_status = telegram_status
+        self.telegram_photo_sender = telegram_photo_sender
 
 
 def _make_handler(hub: Hub, token: str, web_dir: Path,
                   telephony=None, voice_service=None, whatsapp=None, archive=None,
-                  camera=None, settings=None, media_sync=None, vision=None):
+                  camera=None, settings=None, media_sync=None, vision=None,
+                  telegram_status=None, telegram_photo_sender=None):
     token_bytes = token.encode()
     sessions = DashboardSessions()
     login_limiter = SlidingWindowLimiter(LOGIN_FAILURE_LIMIT, LOGIN_FAILURE_WINDOW_SECONDS)
@@ -268,6 +284,7 @@ def _make_handler(hub: Hub, token: str, web_dir: Path,
     mcp_streams: dict[str, queue.Queue] = {}
     mcp_streams_lock = threading.Lock()
     mcp_post_locks: dict[str, threading.Lock] = {}
+    vision_confirmations: deque = deque(maxlen=100)
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "VYRON-X-AI/0.1"
@@ -424,6 +441,14 @@ def _make_handler(hub: Hub, token: str, web_dir: Path,
                     self._text(200, challenge)
                 return
 
+            if path == "/favicon.ico":
+                self._send_asset("favicon.ico")
+                return
+
+            if path.startswith("/assets/"):
+                self._send_asset(path[len("/assets/"):])
+                return
+
             if path in STATIC_FILES:
                 name, content_type = STATIC_FILES[path]
                 self._send_static(web_dir / name, content_type)
@@ -547,6 +572,44 @@ def _make_handler(hub: Hub, token: str, web_dir: Path,
                     self._json(401, {"error": "unauthorized"})
                     return
                 self._json(200, vision.status())
+                return
+
+            if path == "/api/vision/history":
+                if not self._authorised(params):
+                    self._json(401, {"error": "unauthorized"})
+                    return
+                try:
+                    limit = int((params.get("limit") or ["50"])[0])
+                except ValueError:
+                    self._json(400, {"error": "invalid limit"})
+                    return
+                limit = max(1, min(limit, 200))
+                self._json(200, {
+                    "events": vision.history(limit) if vision is not None else [],
+                    "confirmations": list(vision_confirmations)[-limit:],
+                    "authority": "advisory_only",
+                    "actuator_action": "none",
+                })
+                return
+
+            if path == "/api/telegram/status":
+                if not self._authorised(params):
+                    self._json(401, {"error": "unauthorized"})
+                    return
+                if callable(telegram_status):
+                    payload_status = telegram_status()
+                else:
+                    payload_status = {
+                        "configured": False, "polling_running": False,
+                        "authorised_chats": 0, "error": "",
+                        "notifier": {
+                            "configured": False, "worker_running": False,
+                            "allowed_recipients": 0, "queue_depth": 0,
+                            "sent": 0, "failed": 0, "dropped": 0,
+                            "deduplicated": 0,
+                        },
+                    }
+                self._json(200, payload_status)
                 return
 
             if path in ("/api/state", "/api/eventlog"):
@@ -708,7 +771,8 @@ def _make_handler(hub: Hub, token: str, web_dir: Path,
 
         def do_POST(self):  # noqa: N802 - http.server API
             path = urlparse(self.path).path
-            if path in STATIC_FILES or path in GET_ONLY_PATHS:
+            if (path in STATIC_FILES or path in GET_ONLY_PATHS
+                    or path.startswith("/assets/") or path == "/favicon.ico"):
                 self._method_not_allowed()
                 return
 
@@ -987,12 +1051,31 @@ def _make_handler(hub: Hub, token: str, web_dir: Path,
                     else:
                         self._json(500, {"accepted": False, "error": "visual analysis failed"})
                     return
+                frame_id = "analyze-%d" % int(time.time() * 1000)
+                captured_at_ms = int(time.time() * 1000)
+                pipeline_event = None
+                if vision is not None:
+                    from .vision import FrameMeta, FrameRejected, jpeg_dimensions
+                    try:
+                        frame_width, frame_height = jpeg_dimensions(frame)
+                    except FrameRejected:
+                        frame_width = frame_height = 0
+                    pipeline_event = vision.process(frame, FrameMeta(
+                        width=frame_width, height=frame_height, format="jpeg",
+                        frame_id=frame_id, captured_at_ms=captured_at_ms,
+                    )).to_dict()
                 if archive is not None:
                     archive.store.record("vision.advisory", {
                         "observation": observation,
                         "actuator_action": "none",
                         "authority": "advisory_only",
+                        "frame_id": frame_id,
+                        "pipeline_event": pipeline_event,
                     })
+                model_status = vision.status()["model"] if vision is not None else {
+                    "status": "NOT_CONFIGURED", "available": False,
+                    "reason": "vision pipeline unavailable", "validated": False,
+                }
                 self._json(200, {
                     "accepted": True,
                     "advisory_only": True,
@@ -1001,7 +1084,8 @@ def _make_handler(hub: Hub, token: str, web_dir: Path,
                     "fire_detection": {
                         "authority": "advisory_only",
                         "actuator_action": "none",
-                        "model": vision.status()["model"],
+                        "model": model_status,
+                        "event": pipeline_event,
                         "note": "generic image description is not a validated fire detector",
                     },
                 })
@@ -1045,6 +1129,96 @@ def _make_handler(hub: Hub, token: str, web_dir: Path,
                     return
                 self._json(200, {"accepted": True, "deleted_local": deleted,
                     "cloud_delete_queued": deleted if archive.cloud is not None else 0})
+                return
+
+            if path == "/api/vision/confirm":
+                if vision is None:
+                    self._json(503, {"accepted": False, "error": "vision pipeline unavailable"})
+                    return
+                decision = str(payload.get("decision") or "").strip().lower()
+                if decision not in VISION_CONFIRM_DECISIONS:
+                    self._json(400, {"accepted": False, "error":
+                        "decision must be fire_observed, smoke_observed, false_alarm or needs_inspection"})
+                    return
+                note = str(payload.get("note") or "").strip()[:240]
+                frame_id = str(payload.get("frame_id") or "").strip()[:120]
+                events = vision.history(200)
+                target = None
+                if frame_id:
+                    for event in reversed(events):
+                        if event.get("frame_id") == frame_id:
+                            target = event
+                            break
+                elif vision.last_event is not None:
+                    target = vision.last_event.to_dict()
+                if (target is None or not target.get("accepted")
+                        or target.get("label") not in ("flame", "smoke")):
+                    self._json(409, {"accepted": False,
+                        "error": "no advisory flame or smoke event to confirm"})
+                    return
+                required = VISION_CONFIRM_DECISIONS[decision]
+                if required is not None and target.get("label") != required:
+                    self._json(409, {"accepted": False,
+                        "error": "decision does not match the advisory label"})
+                    return
+                record = {
+                    "decision": decision,
+                    "frame_id": str(target.get("frame_id") or ""),
+                    "event_timestamp_ms": target.get("timestamp_ms"),
+                    "event_label": target.get("label"),
+                    "event_state": target.get("state"),
+                    "model_id": target.get("model_id") or "",
+                    "model_version": target.get("model_version") or "",
+                    "note": note,
+                    "authority": "advisory_only",
+                    "actuator_action": "none",
+                    "actor": "dashboard",
+                }
+                confirmation = {"recorded_at_ms": int(time.time() * 1000), **record}
+                vision_confirmations.append(confirmation)
+                record_id = None
+                if archive is not None:
+                    try:
+                        record_id = archive.store.record("vision.human_confirmation", record)
+                    except Exception:
+                        record_id = None
+                self._json(200, {
+                    "accepted": True, "confirmation": confirmation,
+                    "record_id": record_id, "advisory_only": True,
+                    "actuator_action": "none",
+                })
+                return
+
+            if path == "/api/telegram/photo":
+                caption = str(payload.get("caption") or "").strip()
+                if len(caption) > 1024:
+                    self._json(400, {"accepted": False, "error": "caption must be at most 1024 characters"})
+                    return
+                if camera is None:
+                    self._json(503, {"accepted": False, "error": "camera service unavailable"})
+                    return
+                frame = camera.get_frame()
+                if not frame:
+                    self._json(503, {"accepted": False, "error": "camera frame unavailable"})
+                    return
+                if not callable(telegram_photo_sender):
+                    self._json(503, {"accepted": False, "error": "Telegram is not configured"})
+                    return
+                if not caption:
+                    caption = "VYRON-X camera snapshot — advisory evidence only; not a verified fire detection."
+                if not telegram_photo_sender(frame, caption):
+                    self._json(503, {"accepted": False, "error": "Telegram photo delivery is not available"})
+                    return
+                if archive is not None:
+                    try:
+                        archive.store.record("telegram.evidence_queued", {
+                            "caption": caption[:200], "bytes": len(frame),
+                            "advisory_only": True, "actuator_action": "none",
+                        })
+                    except Exception:
+                        pass
+                self._json(202, {"accepted": True, "queued": True,
+                                 "advisory_only": True, "actuator_action": "none"})
                 return
 
             if path == "/api/command":
@@ -1151,6 +1325,33 @@ def _make_handler(hub: Hub, token: str, web_dir: Path,
             self._json(404, {"error": "not found"})
 
         # -- static and SSE --------------------------------------------------
+
+        def _send_asset(self, name: str) -> None:
+            if not re.fullmatch(
+                r"[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.(?:png|jpg|jpeg|webp|gif|svg|ico)",
+                name,
+            ):
+                self._json(404, {"error": "not found"})
+                return
+            suffix = name.rsplit(".", 1)[1].lower()
+            content_type = ASSET_CONTENT_TYPES.get(suffix)
+            if content_type is None:
+                self._json(404, {"error": "not found"})
+                return
+            try:
+                assets_root = ASSETS_DIR.resolve()
+                target = (assets_root / name).resolve()
+                target.relative_to(assets_root)
+                body = target.read_bytes()
+            except (OSError, ValueError):
+                self._json(404, {"error": "not found"})
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "public, max-age=3600")
+            self.end_headers()
+            self.wfile.write(body)
 
         def _send_static(self, path: Path, content_type: str) -> None:
             try:
@@ -1336,20 +1537,42 @@ def main(argv=None) -> int:
     from .vision import pipeline_from_environment
     vision_pipeline = pipeline_from_environment()
 
+    telegram_notifier = None
+    telegram_poll_thread = None
+    telegram_state = {"configured": False, "authorised_chats": 0, "error": ""}
+
+    def telegram_status_provider() -> dict:
+        notifier_status = telegram_notifier.status() if telegram_notifier is not None else {
+            "configured": False, "worker_running": False,
+            "allowed_recipients": 0, "queue_depth": 0,
+            "sent": 0, "failed": 0, "dropped": 0, "deduplicated": 0,
+        }
+        return {
+            "configured": bool(telegram_state["configured"]),
+            "polling_running": bool(telegram_poll_thread and telegram_poll_thread.is_alive()),
+            "authorised_chats": int(telegram_state["authorised_chats"]),
+            "notifier": notifier_status,
+            "error": str(telegram_state["error"]),
+        }
+
+    def send_telegram_photo(frame: bytes, caption: str) -> bool:
+        if telegram_notifier is None:
+            return False
+        return bool(telegram_notifier.notify_photo(frame, caption))
+
     web_dir = Path(__file__).resolve().parent.parent / "web"
     server = DashboardServer(
         (args.host, args.port), hub, token, web_dir,
         telephony=telephony, voice_service=voice_service,
         whatsapp=whatsapp, archive=archive_service, camera=camera,
         settings=settings_store, media_sync=media_sync_worker,
-        vision=vision_pipeline,
+        vision=vision_pipeline, telegram_status=telegram_status_provider,
+        telegram_photo_sender=send_telegram_photo,
     )
     if tls_context is not None:
         server.socket = tls_context.wrap_socket(server.socket, server_side=True)
 
     stop = threading.Event()
-    telegram_notifier = None
-    telegram_poll_thread = None
     try:
         from .telegram_bot import BotConfigError, TelegramNotifier, load_config, run_polling
         telegram_token, telegram_chats = load_config()
@@ -1363,10 +1586,14 @@ def main(argv=None) -> int:
             daemon=True,
         )
         telegram_poll_thread.start()
+        telegram_state.update({
+            "configured": True, "authorised_chats": len(telegram_chats), "error": "",
+        })
         print("Telegram integration enabled for %d authorised chat(s)." % len(telegram_chats))
     except Exception as error:
         # Telegram is optional; missing credentials never prevent local control.
         from .telegram_bot import BotConfigError
+        telegram_state["error"] = type(error).__name__
         if isinstance(error, BotConfigError):
             print("Telegram integration disabled: configure VYRON_TELEGRAM_TOKEN and VYRON_TELEGRAM_CHAT_IDS.")
         else:
@@ -1409,6 +1636,13 @@ def main(argv=None) -> int:
                         if caller_number is None:
                             break
                         telephony.on_ring(caller_number)
+                pop_dtmf = getattr(backend, "pop_dtmf", None)
+                if callable(pop_dtmf):
+                    while True:
+                        digit = pop_dtmf()
+                        if digit is None:
+                            break
+                        telephony.handle_dtmf(digit)
                 telephony.update()
                 emergency_engine.update()
 

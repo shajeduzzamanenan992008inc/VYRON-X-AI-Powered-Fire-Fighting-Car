@@ -43,6 +43,14 @@ struct TelemetrySnapshot {
   double battery_v = 0.0;
   double temperature_c = 0.0;
   bool pump = false;
+  bool flame[3] = {false, false, false};
+  bool gas = false;
+  std::string motor = "STOP";
+  int speed_pct = 0;
+  std::string mode = "manual";
+  int servo_angle = 90;
+  bool distance_valid = false;
+  int distance_cm = 0;
 };
 
 struct CommandRequest {

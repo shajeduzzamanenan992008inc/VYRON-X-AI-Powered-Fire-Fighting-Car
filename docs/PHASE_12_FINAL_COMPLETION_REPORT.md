@@ -147,3 +147,15 @@ Production readiness: **not ready**. The scoring table is in
   were preserved during the merge and not modified by Phase 12.
 - Post-merge `main` runs (VYRON-X CI and CodeQL Advanced) were started by
   GitHub after the merge and are tracked separately from the PR checks.
+
+## Dated correction (2026-12-21, Phase 14)
+
+- Phase 14 audit found that the dashboard logo was not served (`/assets/`
+  returned 404) and that Telegram/WhatsApp/SIM status, flame/gas tiles,
+  vision history+confirmation and browser-level E2E were missing. These were
+  implemented and verified in Phase 14; see
+  `PHASE_14_FINAL_COMPLETION_REPORT.md`.
+- Platform tests increased from 307 to 330; real-browser E2E (Chrome via CDP)
+  and local six-board Arduino CLI compiles are recorded in Phase 14.
+- ESP-IDF build, physical hardware acceptance and live external integrations
+  remain NOT VERIFIED / BLOCKED.

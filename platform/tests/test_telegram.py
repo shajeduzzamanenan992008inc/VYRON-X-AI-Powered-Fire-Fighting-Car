@@ -66,7 +66,8 @@ class TelegramPureTest(unittest.TestCase):
     def test_parse_update(self):
         update = {"message": {"chat": {"id": 101}, "text": " /stop "}}
         assert parse_update(update) == (101, "/stop")
-        assert parse_update({"edited_message": {"chat": {"id": 7}, "text": "/x"}}) == (7, "/x")
+        # Edited messages are ignored so an edit cannot replay a command.
+        assert parse_update({"edited_message": {"chat": {"id": 7}, "text": "/x"}}) is None
         assert parse_update({"message": {"chat": {}}}) is None
         assert parse_update({}) is None
 

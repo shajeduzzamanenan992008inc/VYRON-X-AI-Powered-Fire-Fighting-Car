@@ -270,6 +270,31 @@ input[type="range"] { accent-color: var(--ember); }
 .small { font-size: 12px; line-height: 1.55; }
 .hidden { display: none !important; }
 
+.alert-banner {
+  grid-column: 1 / -1;
+  padding: 12px 16px;
+  border: 1px solid var(--signal-red);
+  border-radius: var(--radius);
+  background: linear-gradient(100deg, rgba(215, 25, 32, .32), rgba(255, 122, 24, .16));
+  color: var(--paper);
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.vision-history {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.vision-history h3 {
+  margin: 0 0 4px;
+  font-size: 13px;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--steel);
+}
+
 .archive-card, .camera-card, .settings-card { display: flex; flex-direction: column; gap: 12px; }
 .archive-card h2, .camera-card h2, .settings-card h2 { margin-bottom: 0; }
 .archive-controls input[type="search"] { flex: 1 1 220px; }

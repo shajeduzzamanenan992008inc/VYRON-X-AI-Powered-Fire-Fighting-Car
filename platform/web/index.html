@@ -6,6 +6,7 @@
 <meta name="theme-color" content="#080A0C">
 <meta name="description" content="VYRON-X fire-rescue vehicle command center">
 <title>VYRON-X AI — Command Center</title>
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -33,6 +34,8 @@
 </section>
 
 <main class="grid">
+  <div id="alertBanner" class="alert-banner hidden" role="alert" aria-live="assertive"></div>
+
   <section class="card tiles-card" aria-labelledby="vehicleHeading">
     <h2 id="vehicleHeading">Vehicle state</h2>
     <div class="tiles">
@@ -44,6 +47,8 @@
       <div class="tile"><span>Pump</span><strong id="tPump">—</strong></div>
       <div class="tile"><span>Nozzle</span><strong id="tServo">—</strong></div>
       <div class="tile"><span>Distance</span><strong id="tDist">—</strong></div>
+      <div class="tile"><span>Flame sensors</span><strong id="tFlame">—</strong></div>
+      <div class="tile"><span>Gas / smoke sensor</span><strong id="tGas">—</strong></div>
       <div class="tile"><span>Controller</span><strong id="tTemp">—</strong></div>
       <div class="tile"><span>Uptime</span><strong id="tUptime">—</strong></div>
     </div>
@@ -65,11 +70,11 @@
     <div class="row buttons">
       <button class="btn stop-btn" data-cmd="motion.stop">STOP</button>
       <button class="btn danger" id="estopBtn">EMERGENCY STOP</button>
-      <button class="btn ghost" id="resetBtn">RESET</button>
+      <button class="btn ghost" id="resetBtn" data-actuation>RESET</button>
     </div>
     <div class="row buttons">
-      <button class="btn" id="modeManual">MANUAL mode</button>
-      <button class="btn ghost" id="modeAssisted">ASSISTED mode</button>
+      <button class="btn" id="modeManual" data-actuation>MANUAL mode</button>
+      <button class="btn ghost" id="modeAssisted" data-actuation>ASSISTED mode</button>
       <button class="btn ghost" id="modeAutonomous" disabled title="Autonomous driving is not validated">AUTONOMOUS (unavailable)</button>
     </div>
     <p class="muted small">ASSISTED uses the ultrasonic sensor: if distance data is missing or invalid, the car stops instead of driving blind. AUTONOMOUS is refused by the firmware until perception and safety are validated.</p>
@@ -77,12 +82,12 @@
       <label for="nozzleAngle">Nozzle angle</label>
       <input id="nozzleAngle" type="range" min="50" max="110" step="5" value="90">
       <output id="nozzleOut">90°</output>
-      <button class="btn" id="nozzleSetBtn">Set nozzle</button>
+      <button class="btn" id="nozzleSetBtn" data-actuation>Set nozzle</button>
     </div>
     <div class="row">
-      <button class="btn" data-cmd="pump.on">Pump ON</button>
-      <button class="btn" data-cmd="pump.off">Pump OFF</button>
-      <button class="btn ghost" data-cmd="system.diagnostics">Self test</button>
+      <button class="btn" data-cmd="pump.on" data-actuation>Pump ON</button>
+      <button class="btn" data-cmd="pump.off" data-actuation>Pump OFF</button>
+      <button class="btn ghost" data-cmd="system.diagnostics" data-actuation>Self test</button>
     </div>
     <p class="muted small">Diagonal movement is not implemented: the firmware has four discrete motor commands, so the stick maps to one direction at a time.</p>
   </section>
@@ -107,12 +112,25 @@
       <span class="status" id="cameraStatus">Camera: checking…</span>
       <button class="btn" id="cameraRefresh">Refresh preview</button>
       <button class="btn ghost" id="cameraAnalyze">AI visual advisory</button>
+      <button class="btn ghost" id="cameraTelegramPhoto">Send snapshot to Telegram</button>
       <button class="btn" id="cameraRecordStart">Start recording</button>
       <button class="btn danger" id="cameraRecordStop">Stop recording</button>
     </div>
     <div class="log" id="cameraRecordings"><p class="muted small">No recordings yet.</p></div>
     <p class="muted small" id="cameraMessage">Configure VYRON_CAMERA_URL and install FFmpeg on the server.</p>
     <p class="muted small" id="cameraVisionResult">AI vision: advisory only; not a certified fire detector and cannot operate the pump or motors.</p>
+    <div class="vision-history" aria-labelledby="visionHistoryHeading">
+      <h3 id="visionHistoryHeading">Advisory detection history</h3>
+      <p class="muted small">Results are advisory only. Human confirmation stores an operator observation; it never starts the pump or motors.</p>
+      <div class="log" id="visionHistory"><p class="muted small">No advisory events yet.</p></div>
+      <div class="row buttons" id="visionConfirmButtons">
+        <button class="btn" id="visionConfirmFire" disabled>Fire observed</button>
+        <button class="btn" id="visionConfirmSmoke" disabled>Smoke observed</button>
+        <button class="btn ghost" id="visionFalseAlarm" disabled>False alarm</button>
+        <button class="btn ghost" id="visionNeedsInspection" disabled>Needs inspection</button>
+      </div>
+      <p class="muted small" id="visionConfirmMessage"></p>
+    </div>
   </section>
 
   <section class="card archive-card" aria-labelledby="archiveHeading">
@@ -142,6 +160,19 @@
     </div>
     <div class="log" id="archiveLog"><p class="muted small">Archive starts with the dashboard server.</p></div>
     <p class="muted small" id="archiveMessage"></p>
+  </section>
+
+  <section class="card comms-card" aria-labelledby="commsHeading">
+    <h2 id="commsHeading">Communications &amp; cloud</h2>
+    <div class="tiles">
+      <div class="tile"><span>Telegram</span><strong id="commTelegram" role="status">—</strong></div>
+      <div class="tile"><span>Telegram worker</span><strong id="commTelegramWorker">—</strong></div>
+      <div class="tile"><span>WhatsApp</span><strong id="commWhatsApp" role="status">—</strong></div>
+      <div class="tile"><span>WhatsApp queue</span><strong id="commWhatsAppQueue">—</strong></div>
+      <div class="tile"><span>SIM800L / telephony</span><strong id="commSim" role="status">—</strong></div>
+      <div class="tile"><span>Cloud archive sync</span><strong id="commCloud">—</strong></div>
+    </div>
+    <p class="muted small" id="commMessage">Status comes from the configured backend workers. “Not configured” means no live account or modem is connected.</p>
   </section>
 
   <section class="card settings-card" id="settingsCard" aria-labelledby="settingsHeading">
