@@ -26,9 +26,8 @@ physical firefighting vehicle. The evidence-based software score remains
   bytes, SHA-256
   `09FF7B093D9E30AC327D7AE8DC8A9D60204F0A9748F91E3EB39E5B8F2371F867`.
   It remains reference material; no new XiaoZhi code was copied in Phase 11.
-- The final report-only commit SHA is the Phase 11 branch tip after this
-  delivery-note update; the implementation commit above contains all code
-  changes and the first complete reports.
+- The PR page records the current head SHA and merge state; the final branch
+  SHA is also reported in the delivery summary.
 
 ## CI Run #75 correction
 
@@ -72,7 +71,7 @@ gateway or embedded XiaoZhi/ESP-IDF application is claimed.
 | WhatsApp focused tests | **8 passed**, including both Phase 11 regressions |
 | AI provider focused tests | **17 passed**, including response bounds |
 | GitHub Actions main baseline | Run #75 attempt 2: **8/8 jobs passed**, including six Arduino compile targets |
-| GitHub Actions Phase 11 PR | Run #76 on implementation commit `e25c21c3bdd1efc48065eaf93ab7d56db2063ab8572fbaf4c1ad1ba8bc3e0127`: **8/8 jobs passed** |
+| GitHub Actions Phase 11 PR | Runs #76 and #77: **8/8 jobs passed** on the implementation commit and report-only follow-up |
 | Gitleaks 8.30.1 current-tree scan | **0 findings** |
 | Gitleaks history scan | **1** `generic-api-key` pattern in historical synthetic fixture `platform/tests/test_hub.py:238`; value not reproduced |
 | Physical acceptance / live external providers | Not performed |
@@ -88,14 +87,16 @@ buildability only. Prior detailed memory figures are in
 `VYRON_X_Fire_Fighting_Car/docs/BUILD_REPORT.md`; UNO/Nano stack margin and all
 physical wiring remain unverified.
 
-The Phase 11 PR run
+The Phase 11 PR runs
 [50710866593](https://github.com/shajeduzzamanenan992008inc/VYRON-X-AI-Powered-Fire-Fighting-Car/actions/runs/50710866593)
+and
+[50711474168](https://github.com/shajeduzzamanenan992008inc/VYRON-X-AI-Powered-Fire-Fighting-Car/actions/runs/50711474168)
 passed the Python platform suite, firmware host checks and all six board
-compile jobs on the Phase 11 implementation commit.
+compile jobs. Run #77 covered report-only follow-up head
+`04f06383ef303c0817372a401d3347c6c6878531432f7b3e4678e9927da11b4e`.
 
 ## Remaining work
 
-- Run the complete Phase 11 PR workflow and record its final result.
 - Physical acceptance on all exact board revisions, sensors, motors, pump,
   servo, E-stop, power, camera, audio hardware and modem.
 - Select compatible ESP32-S3 microphone/codec/speaker hardware and implement

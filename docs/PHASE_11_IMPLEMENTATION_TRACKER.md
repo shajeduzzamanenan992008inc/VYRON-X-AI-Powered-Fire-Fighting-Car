@@ -11,7 +11,7 @@
 | Bound AI provider response memory | COMPLETE | 2 MiB limit checks declared length and actual streamed body; used for JSON and transcription responses; tests pass |
 | Current-tree/history secret scan | COMPLETE WITH KNOWN FINDING | Gitleaks 8.30.1 verified by upstream checksum; current tree clean; one historical synthetic fixture match documented |
 | Full local verification | COMPLETE | 245 platform tests, 295 firmware host checks, dashboard JS syntax; Git diff, fsck and Gitleaks current-tree checks passed |
-| Phase 11 PR/CI | COMPLETE (implementation commit) | PR #6; Run #76 passed all 8 jobs on implementation commit `e25c21c3bdd1efc48065eaf93ab7d56db2063ab8572fbaf4c1ad1ba8bc3e0127`; report-only follow-up will trigger another CI run |
+| Phase 11 PR/CI | COMPLETE | PR #6; Runs #76 and #77 each passed all 8 jobs; Run #77 covered report-only follow-up head `04f06383ef303c0817372a401d3347c6c6878531432f7b3e4678e9927da11b4e` |
 | Physical board/device acceptance | BLOCKED | No boards or peripherals available; follow `PHASE_11_HARDWARE_ACCEPTANCE_PLAN.md` |
 | Embedded I2S/XiaoZhi integration | BLOCKED | No selected audio hardware/pinout or integrated ESP-IDF project and transport |
 | Validated fire detection model | BLOCKED | No licensed model weights or evaluation dataset |

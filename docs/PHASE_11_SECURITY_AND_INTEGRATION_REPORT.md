@@ -51,9 +51,9 @@ penetration test or production certification.
 ## Current CI and integration status
 
 Run #75 attempt 2 on the Phase 10 merge SHA completed successfully across all
-eight jobs. Phase 11 PR Run #76 also completed successfully across all eight
-jobs on implementation commit `e25c21c3bdd1efc48065eaf93ab7d56db2063ab8572fbaf4c1ad1ba8bc3e0127`.
-This verifies software CI, not hardware behavior or live provider operation.
+eight jobs. Phase 11 PR Runs #76 and #77 also completed successfully across
+all eight jobs, including the report-only follow-up. This verifies software
+CI, not hardware behavior or live provider operation.
 
 Current GitHub metadata reports the repository as public; verify and account
 for this when handling future credentials, camera URLs, archives or
