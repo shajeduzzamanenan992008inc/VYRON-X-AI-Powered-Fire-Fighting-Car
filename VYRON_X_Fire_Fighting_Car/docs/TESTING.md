@@ -1,5 +1,18 @@
 # Testing
 
+## Phase 10 verification
+
+- Platform unit/HTTP suite: **241 passed**.
+- Firmware host suite: **295 checks, 0 failures**; logic-only, no physical I/O.
+- `node --check platform/web/app.js` and `git diff --check` passed.
+- Six-target compile status and memory figures are in `BUILD_REPORT.md`.
+- The XiaoZhi-derived C++ MCP sources are excluded from Arduino builds and are
+  not covered by the host suite because this repository has no ESP-IDF project
+  or MCP transport.
+- Current-tree Gitleaks scan: no findings. The history scan's single
+  test-fixture match is documented in `../../docs/PHASE_10_SECURITY_AUDIT.md`.
+- No live service or physical hardware test is claimed.
+
 ## Host logic tests
 
 ```bash

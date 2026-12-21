@@ -70,6 +70,8 @@ struct McpRequestContext {
     };
     std::string id_json;
     bool modern = false;
+    // Set only by a trusted authenticated transport, never from JSON-RPC input.
+    bool user_authorized = false;
     std::optional<VisionConfig> vision;
 };
 
@@ -468,6 +470,7 @@ public:
             return {};
         }
         properties.release();
+        cJSON_AddBoolToObject(input_schema.get(), "additionalProperties", false);
 
         if (!required.empty()) {
             CJsonUniquePtr required_array(cJSON_CreateArray());
@@ -618,8 +621,10 @@ public:
                  const PropertyList& properties, ContextToolCallback callback);
     void AddUserOnlyTool(const std::string& name, const std::string& description,
                          const PropertyList& properties, ToolCallback callback);
-    void ParseMessage(const cJSON* json, ResponseSender response_sender = nullptr);
-    void ParseMessage(const std::string& message, ResponseSender response_sender = nullptr);
+    void ParseMessage(const cJSON* json, ResponseSender response_sender = nullptr,
+                      bool user_authorized = false);
+    void ParseMessage(const std::string& message, ResponseSender response_sender = nullptr,
+                      bool user_authorized = false);
 
 private:
     McpServer();

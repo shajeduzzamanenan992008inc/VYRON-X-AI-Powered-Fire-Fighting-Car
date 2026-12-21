@@ -77,7 +77,7 @@ Statuses used: **IMPLEMENTED**, **INTEGRATED**, **AUTOMATED_TESTED**, **HARDWARE
 | AUTONOMOUS drive mode | BLOCKED, NOT_IMPLEMENTED | Refused by platform `SafetyGate` and firmware with `NOT_IMPLEMENTED` / `AUTONOMOUS_NOT_IMPLEMENTED` |
 | Nozzle angle control | INTEGRATED, AUTOMATED_TESTED | `NOZZLE_SET` bounded 50..110; `NozzleServo::setAngle` holds commanded angle; host + console tests. Hardware not verified |
 | Fire detection and suppression safety | IMPLEMENTED, AUTOMATED_TESTED | Flame debounce/confirmation/stuck detection, gas alarm, pump runtime/cooldown/tank limits; automatic water discharge intentionally blocked without fire-class validation |
-| XiaoZhi-compatible MCP adapter | INTEGRATED, AUTOMATED_TESTED | MCP 2024-11-05 `initialize`, `tools/list` and `tools/call` expose up to nine real services, including telemetry-derived health/sensor reads; optional voice/camera tools are filtered by service availability. Authenticated legacy SSE transport and structured response delivery verified with the official Python SDK; strict schemas, replay/rate controls and Hub/SafetyGate authority. XiaoZhi firmware/WebSocket/Opus codec and hardware are not integrated or verified |
+| Platform MCP adapter | INTEGRATED, AUTOMATED_TESTED | MCP 2024-11-05 `initialize`, `tools/list` and `tools/call` expose up to nine real services, including telemetry-derived health/sensor reads; optional voice/camera tools are filtered by service availability. Authenticated legacy SSE transport and structured response delivery verified with the official Python SDK; strict schemas, replay/rate controls and Hub/SafetyGate authority. Separate XiaoZhi-derived firmware source under `src/mcp` is excluded from Arduino builds and has no ESP-IDF project, transport, or hardware integration |
 | AI text, telemetry context, multilingual intent | INTEGRATED, AUTOMATED_TESTED | OpenAI/Gemini provider, Gemini-first automatic text/vision fallback, Bengali/English keywords, language detection, safety-gated commands; fallback and failures tested with fake transports, live provider calls not verified |
 | Browser speech-to-text, camera vision advisory | INTEGRATED, AUTOMATED_TESTED | One-shot browser recording with OpenAI STT and advisory-only image analysis; live API keys and camera hardware not verified. No embedded microphone, streaming voice session, wake word, speech-provider failover, or broad language coverage is established |
 | Camera preview/recording and recordings lifecycle | IMPLEMENTED, AUTOMATED_TESTED | FFmpeg gateway, authenticated frame/media, delete via media sync; no physical camera verification |
@@ -154,3 +154,16 @@ RAM, with no runtime stack verification.
 The complete Phase 9 task evidence matrix, unverified integrations, CI
 admission status and dependency-aware remaining-work plan are in
 [`../../docs/PHASE_9_ENGINEERING_REPORT.md`](../../docs/PHASE_9_ENGINEERING_REPORT.md).
+
+## Phase 10 verification update
+
+The Phase 10 evidence-based score remains **59/100**. Fresh host and platform
+tests preserve the Phase 9 behavior, and all six board targets compile after
+the MCP source isolation change. XiaoZhi-derived C++ MCP sources are
+isolated from Arduino builds and are not an operational ESP-IDF integration;
+the Python MCP adapter remains the tested platform implementation.
+Autonomous motion, automatic pump discharge and emergency voice calling remain
+disabled or refused. No physical hardware or live service verification is
+claimed. The six-target Phase 10 build results and exact remaining work are in
+[`../../docs/PHASE_10_FINAL_ENGINEERING_REPORT.md`](../../docs/PHASE_10_FINAL_ENGINEERING_REPORT.md)
+and [`../../docs/PHASE_10_HARDWARE_VERIFICATION_REPORT.md`](../../docs/PHASE_10_HARDWARE_VERIFICATION_REPORT.md).

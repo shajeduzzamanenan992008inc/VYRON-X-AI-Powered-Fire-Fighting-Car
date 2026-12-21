@@ -140,3 +140,25 @@ camera, audio codec, sensor harness or cloud/provider credential was available
 for physical or live-service verification. UNO and Nano have 366 B and 354 B
 of static RAM remaining, respectively; the CLI warns of low memory and runtime
 stack safety remains unverified.
+
+## Phase 10 fresh verification
+
+These six builds were rerun sequentially on the Phase 10 working tree using
+Arduino CLI 1.6.1, ESP32 core 4.0.0, AVR core 1.8.8, GIGA mbed core 4.6.0 and
+Servo 1.3.0. Sequential execution avoids collisions in Arduino CLI's shared
+build cache. This verifies compilation only, not physical board operation.
+
+| Board | FQBN | Result | Flash | Static RAM | Profile |
+|---|---|---|---|---|---|
+| ESP32-S3 | `esp32:esp32:esp32s3` | pass | 1 053 550 B / 1 310 720 B (80 %) | 49 900 B / 327 680 B (15 %) | FULL |
+| ESP32 | `esp32:esp32:esp32` | pass | 1 060 687 B / 1 310 720 B (80 %) | 51 828 B / 327 680 B (15 %) | FULL |
+| GIGA R1 WiFi | `arduino:mbed_giga:giga` | pass | 156 456 B / 1 966 080 B (7 %) | 49 320 B / 523 624 B (9 %) | FULL |
+| Mega 2560 | `arduino:avr:mega` | pass | 35 508 B / 253 952 B (13 %) | 3 437 B / 8 192 B (41 %) | FULL |
+| UNO R3 | `arduino:avr:uno` | pass | 25 408 B / 32 256 B (78 %) | 1 682 B / 2 048 B (82 %) | COMPACT |
+| Nano Classic | `arduino:avr:nano` | pass | 25 420 B / 30 720 B (82 %) | 1 694 B / 2 048 B (82 %) | COMPACT |
+
+Phase 10 verification also reran the firmware host suite (**295 checks, 0
+failures**), platform suite (**241 tests passed**) and dashboard JavaScript
+syntax check. UNO and Nano retain only 366 B and 354 B of static RAM,
+respectively, and Arduino CLI warns of low memory; physical stack stability is
+unverified. No physical board or connected peripheral was available.

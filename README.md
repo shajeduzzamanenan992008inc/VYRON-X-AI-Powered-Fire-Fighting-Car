@@ -12,16 +12,16 @@ or hardware operation.
 > fire. Never use water on live electrical or flammable-liquid fires.
 > Read [docs/SAFETY.md](VYRON_X_Fire_Fighting_Car/docs/SAFETY.md) before power-up.
 
-## Supported boards (Phase 9 compile results)
+## Supported boards (Phase 10 compile results)
 
 | Board | FQBN | Build | Flash | Static RAM | Profile |
 |---|---|---|---|---|---|
 | ESP32-S3 (primary) | `esp32:esp32:esp32s3` | **pass** | 1 053 550 B (80 %) | 49 900 B (15 %) | FULL |
 | ESP32 | `esp32:esp32:esp32` | **pass** | 1 060 687 B (80 %) | 51 828 B (15 %) | FULL |
-| Arduino GIGA R1 WiFi | `arduino:mbed_giga:giga` | **pass** | 156 456 B (8 %) | 49 320 B (9 %) | FULL |
-| Arduino Mega 2560 | `arduino:avr:mega` | **pass** | 35 508 B (14 %) | 3 437 B (42 %) | FULL |
-| Arduino UNO R3 | `arduino:avr:uno` | **pass** | 25 408 B (79 %) | 1 682 B (82 %) | COMPACT |
-| Arduino Nano Classic | `arduino:avr:nano` | **pass** | 25 420 B (83 %) | 1 694 B (83 %) | COMPACT |
+| Arduino GIGA R1 WiFi | `arduino:mbed_giga:giga` | **pass** | 156 456 B (7 %) | 49 320 B (9 %) | FULL |
+| Arduino Mega 2560 | `arduino:avr:mega` | **pass** | 35 508 B (13 %) | 3 437 B (41 %) | FULL |
+| Arduino UNO R3 | `arduino:avr:uno` | **pass** | 25 408 B (78 %) | 1 682 B (82 %) | COMPACT |
+| Arduino Nano Classic | `arduino:avr:nano` | **pass** | 25 420 B (82 %) | 1 694 B (82 %) | COMPACT |
 
 Details and limitations: [docs/BOARD_COMPATIBILITY.md](VYRON_X_Fire_Fighting_Car/docs/BOARD_COMPATIBILITY.md).
 Feature-by-feature matrix: [docs/FEATURE_MATRIX.md](VYRON_X_Fire_Fighting_Car/docs/FEATURE_MATRIX.md).
@@ -61,6 +61,7 @@ src/motors/ src/navigation/     drive and navigation
 src/fire_system/                suppression and pump limits
 src/servo/ src/gsm/             nozzle and modem
 src/connectivity/               optional dashboard
+src/mcp/                        XiaoZhi/ESP-IDF source only; excluded from Arduino builds
 src/safety/ src/diagnostics/    E-stop, faults, self-test
 src/telemetry/                  serial status
 tests/host/                     host logic tests
@@ -68,6 +69,10 @@ docs/                           design, boards, safety, build
 ```
 
 Full description: [docs/UNIVERSAL_ARCHITECTURE.md](VYRON_X_Fire_Fighting_Car/docs/UNIVERSAL_ARCHITECTURE.md).
+The embedded `src/mcp` source is not an operational integration because this
+repository has no XiaoZhi application or ESP-IDF project. See
+[third-party notices](docs/THIRD_PARTY_NOTICES.md). The separate Python
+platform MCP service remains the tested, authenticated integration.
 
 ## Install and upload
 
@@ -170,7 +175,7 @@ python3 -m vyron.server --port 8080        # simulator
 bash ./run_tests.sh                       # platform unit tests
 ```
 
-![Dashboard](platform/docs/dashboard.png)
+![Dashboard](assets/dashboard.png)
 
 Optional camera preview/recording, AI visual advisory (advisory only), local
 SQLite archive and optional Supabase sync are implemented in the platform; no
@@ -199,19 +204,19 @@ Read [docs/SAFETY.md](VYRON_X_Fire_Fighting_Car/docs/SAFETY.md).
 ## Verification
 
 - Platform tests: `cd platform; python -m unittest discover -s tests -q`
-  → 241 passed in the Phase 8 integration environment.
-- Firmware host logic/audio-simulator tests: 284 checks passed with the host
+  → 241 passed in the Phase 10 environment.
+- Firmware host logic/audio-foundation tests: 295 checks passed with the host
   compiler. This does not verify physical audio or board-specific drivers.
 - The official Python MCP client completed initialize, tool discovery and a
-  structured status call over the authenticated SSE transport.
-- Six board builds: historical toolchain results are recorded in
-  [docs/BUILD_REPORT.md](VYRON_X_Fire_Fighting_Car/docs/BUILD_REPORT.md);
-  they were not rerun in Phase 8.
+  structured status call over the authenticated SSE transport in Phase 8;
+  that interoperability check was not rerun in Phase 10.
+- All six board builds passed in Phase 10; exact sizes and tool versions are
+  recorded in [docs/BUILD_REPORT.md](VYRON_X_Fire_Fighting_Car/docs/BUILD_REPORT.md).
 - Test scope: [docs/TESTING.md](VYRON_X_Fire_Fighting_Car/docs/TESTING.md).
 
 No ESP32-S3 microphone/codec hardware or verified audio pinout was identified.
-No physical board, sensor or actuator was available; physical behavior and
-board builds remain unverified in Phase 8.
+No physical board, sensor or actuator was available; compile success does not
+verify wiring or physical behavior.
 
 ## Roadmap
 
