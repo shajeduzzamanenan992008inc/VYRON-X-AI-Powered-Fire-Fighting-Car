@@ -1,0 +1,461 @@
+{
+  "project": "VYRON-X \u2014 AI-Powered Fire Fighting Car",
+  "source_archive": "assets(4).zip",
+  "source_archive_sha256": "dca6fc3c7952f1e5a13a80f67faa52a913b4d05c49ed6d0f2973977f8c254c78",
+  "bundled_asset_count": 76,
+  "note": "All supplied visual assets are included. The repository-existing assets/dashboard.png is intentionally not overwritten or bundled.",
+  "assets": [
+    {
+      "path": "assets/README-usage.md",
+      "bytes": 2584,
+      "sha256": "3410afd3be2fda033171c9318b2565feb15f6db90efc7a1bc80f9d7d0486970d"
+    },
+    {
+      "path": "assets/ai-vision.png",
+      "bytes": 496573,
+      "sha256": "d152dcb158a67848079f27514d8986a8b24955ae10bc2853ce540cd3f8c02c30",
+      "width": 1200,
+      "height": 720,
+      "format": "PNG"
+    },
+    {
+      "path": "assets/ai-vision.svg",
+      "bytes": 7208,
+      "sha256": "a68ddf8cc92fd9cc3e7932aba7967df7a43b6f6a85a9d3a9805993fa92dd427c"
+    },
+    {
+      "path": "assets/apple-touch-icon.png",
+      "bytes": 23962,
+      "sha256": "3def8a6c0c134d8ec8ed4b60eea89dca7c834b75a14436bde16172ab04fac382",
+      "width": 180,
+      "height": 180,
+      "format": "PNG"
+    },
+    {
+      "path": "assets/architecture.svg",
+      "bytes": 9657,
+      "sha256": "6b3296161195717fead3f968908fc00f4fe3593036e12180196edeacb22fc624"
+    },
+    {
+      "path": "assets/badges.svg",
+      "bytes": 4921,
+      "sha256": "96129b62ed32016e58b439ecbc3e8543b5e0f6f5bc490e8ec6498b8c87fde082"
+    },
+    {
+      "path": "assets/badges/arduino.svg",
+      "bytes": 17279,
+      "sha256": "6000c64e615a8a8b51b28efd28fe70d7794814b8ad8ef836283f5a6ada9a99bc"
+    },
+    {
+      "path": "assets/badges/esp32.svg",
+      "bytes": 19647,
+      "sha256": "98ade1950bac80a7c7404013c3d2e22eca00de5c487fa4499a4089b7b8aa307a"
+    },
+    {
+      "path": "assets/badges/esp8266.svg",
+      "bytes": 18848,
+      "sha256": "bbee0d96f2c53175120f1af4a86f0de9dc9d9c38996cbed07278c5dc61c19468"
+    },
+    {
+      "path": "assets/badges/microbit.svg",
+      "bytes": 17035,
+      "sha256": "90f0779c92df8160bc110255a86f14c2e90548c83dffcdc15baca9ef32deab3e"
+    },
+    {
+      "path": "assets/badges/raspberry-pi-pico.svg",
+      "bytes": 21315,
+      "sha256": "19268c239a3037758868d00ec69a921415baa606b7b25fead776d175bf09d90d"
+    },
+    {
+      "path": "assets/badges/raspberry-pi.svg",
+      "bytes": 22434,
+      "sha256": "d29b7d8e796c006ef0f7295de1688fbce458ef73e84a3f700c63dfd62d2ea6fb"
+    },
+    {
+      "path": "assets/badges/stm32.svg",
+      "bytes": 34224,
+      "sha256": "2a23405753fb29839afad19b2b21b03b1cda3c75242321cf2149a742f063683f"
+    },
+    {
+      "path": "assets/banner.png",
+      "bytes": 1191398,
+      "sha256": "ace725fff66b0283ef4c888be9d583720f17fa08c71a25b4d33e8af8111c8e3e",
+      "width": 2560,
+      "height": 800,
+      "format": "PNG"
+    },
+    {
+      "path": "assets/banner.svg",
+      "bytes": 59060,
+      "sha256": "1611115e5c165361ac9ed19b1d9312dc2e4e1be1f376845bed2de89414f52b57"
+    },
+    {
+      "path": "assets/car-scene.png",
+      "bytes": 293947,
+      "sha256": "328bf2a39ffe3687f4cac6cac70f6ad7d10fb1747aa883627cc6febe7238871e",
+      "width": 1500,
+      "height": 630,
+      "format": "PNG"
+    },
+    {
+      "path": "assets/car-scene.svg",
+      "bytes": 40040,
+      "sha256": "d3ca1fa626d61e8744485fb5f78d083b3c8c5b42d0c5c1fa321f26f136a5d7ef"
+    },
+    {
+      "path": "assets/divider-pulse.svg",
+      "bytes": 4151,
+      "sha256": "98b59c4903cdd857d452c715664fef45d73aa8353f16e490e65eec78d69e4257"
+    },
+    {
+      "path": "assets/divider.svg",
+      "bytes": 7000,
+      "sha256": "2da1569df1bffc5093fd2a6a199fae3d6e93ef2205f57b654d5c0230ff522ec7"
+    },
+    {
+      "path": "assets/extinguish-fx.png",
+      "bytes": 439580,
+      "sha256": "57e4fb615d6283e478fbab3f0dd511b42abc00a234d70bd4d66b987a3de53cd0",
+      "width": 1280,
+      "height": 720,
+      "format": "PNG"
+    },
+    {
+      "path": "assets/extinguish-fx.svg",
+      "bytes": 132409,
+      "sha256": "9c9dabe0ac9a8bdd72b81a16c248239662f1d091a79fd896730430c481979dd8"
+    },
+    {
+      "path": "assets/favicon-16.png",
+      "bytes": 789,
+      "sha256": "69ada141a71965ecc0b6d8fd09f26b3d1c826ebd218cb783fe10ccf2855c2ee9",
+      "width": 16,
+      "height": 16,
+      "format": "PNG"
+    },
+    {
+      "path": "assets/favicon-32.png",
+      "bytes": 2101,
+      "sha256": "e5e3c9e6974c7bd74f7feb91f1082096f5150dc252455e6dc19f9e2ff101c19a",
+      "width": 32,
+      "height": 32,
+      "format": "PNG"
+    },
+    {
+      "path": "assets/favicon-48.png",
+      "bytes": 3772,
+      "sha256": "cf3b838cf439ad2fe43941b166d78f36fb6286b9553fad6558d9da42dda8e60f",
+      "width": 48,
+      "height": 48,
+      "format": "PNG"
+    },
+    {
+      "path": "assets/favicon.ico",
+      "bytes": 12199,
+      "sha256": "0a85503128ca97647705d277cb2641533ddb554b1d1a947707e73663c8761e88",
+      "width": 64,
+      "height": 64,
+      "format": "ICO"
+    },
+    {
+      "path": "assets/favicon.svg",
+      "bytes": 4588,
+      "sha256": "b9c257c0a92cf280b147baa5ba446509406c6a0e7265e498090329bfd3b1ee8c"
+    },
+    {
+      "path": "assets/features.svg",
+      "bytes": 14002,
+      "sha256": "a10f26e42fae968b5a89146567249bfc828be8be0a3bd11017762e30b0edaef2"
+    },
+    {
+      "path": "assets/footer.svg",
+      "bytes": 26624,
+      "sha256": "acf255a8d41e3e679f1f9f3a01d924562aab597ab333fb2dc22b61cc1f577199"
+    },
+    {
+      "path": "assets/hardware-row.svg",
+      "bytes": 147711,
+      "sha256": "57f3ca97eefc6c26249e1709a50266cba530140a34030235ba81d91522fb85b6"
+    },
+    {
+      "path": "assets/headers/ai-vision.svg",
+      "bytes": 3682,
+      "sha256": "cc8aa50da1be5948387d1f92e465e8abfc66deceb9b4422cb78e3874e2f46163"
+    },
+    {
+      "path": "assets/headers/arduino.svg",
+      "bytes": 3603,
+      "sha256": "72d406f169eb0884cc6c3294294aca080fc114a2d235ddb995098bb00132cb2d"
+    },
+    {
+      "path": "assets/headers/esp32.svg",
+      "bytes": 3646,
+      "sha256": "52879c3bfa2f715ac2bd15437efff8f743d8897d6212829b8a1f92186251d232"
+    },
+    {
+      "path": "assets/headers/esp8266.svg",
+      "bytes": 3526,
+      "sha256": "39125a64f514f6764c04d01d1c3202e8ffe1c46c316bbe758d2fd21c43f8dbf8"
+    },
+    {
+      "path": "assets/headers/features.svg",
+      "bytes": 4383,
+      "sha256": "025da22d3440b86518f60d116b997c9480816313f47e4b47036021aba509f210"
+    },
+    {
+      "path": "assets/headers/hardware.svg",
+      "bytes": 3635,
+      "sha256": "ec4a9c6168bfa868a254c952382940a17303b7d76909fcd4107e3cf1788f9c24"
+    },
+    {
+      "path": "assets/headers/how-it-works.svg",
+      "bytes": 3851,
+      "sha256": "2213b7e15f4f5e15a348ae84be6d328844e8ec834596d7e083e63fc3beb31fab"
+    },
+    {
+      "path": "assets/headers/license.svg",
+      "bytes": 3605,
+      "sha256": "f9e1d04b688ba8b52cb53bad2bf8bdfcd5f5aef93d71e511aa311159a313e5f6"
+    },
+    {
+      "path": "assets/headers/microbit.svg",
+      "bytes": 4983,
+      "sha256": "85b5e1fd5ff0a37be43b91c14b0cf30ba909fce1560f63f4c828b62481d54231"
+    },
+    {
+      "path": "assets/headers/raspberry-pi-pico.svg",
+      "bytes": 3586,
+      "sha256": "6c93e254263bb9c895e33b7b2601b4de02dab1853223958eca8810920078ff74"
+    },
+    {
+      "path": "assets/headers/raspberry-pi.svg",
+      "bytes": 3589,
+      "sha256": "30a96f7f319cfb5d49f6ea4b5a26db4f9ce55aef123c3d311f3cedd2a444cf41"
+    },
+    {
+      "path": "assets/headers/roadmap.svg",
+      "bytes": 3847,
+      "sha256": "418c647641af2d8d5f840580a9929df254059e657d8d46d80e98435ad634ded3"
+    },
+    {
+      "path": "assets/headers/safety.svg",
+      "bytes": 3692,
+      "sha256": "b7f6d712286ca79a6196ebc0d145ac83d89f49a0efb969aa2558e3fa6047db96"
+    },
+    {
+      "path": "assets/headers/setup.svg",
+      "bytes": 4009,
+      "sha256": "b363a71759c610bea19c5703ece4c64809d87114b5ccee49d486b6feca38c548"
+    },
+    {
+      "path": "assets/headers/stm32.svg",
+      "bytes": 3543,
+      "sha256": "22abf354be2ed3af89bea94ff996034b6823f0407f1e70a0a67e62812164074b"
+    },
+    {
+      "path": "assets/headers/usage.svg",
+      "bytes": 3658,
+      "sha256": "d6aeaeb318b74462666b1e77f65014e98282ea907257189ff1c20eef1397b3d0"
+    },
+    {
+      "path": "assets/headers/wiring.svg",
+      "bytes": 3789,
+      "sha256": "a0fe79c9ee00c4655b4bde7ef4753cc1845fd1ebaa0707e02f530addedf669d1"
+    },
+    {
+      "path": "assets/icon-192.png",
+      "bytes": 28820,
+      "sha256": "0ed2bf7cb4c3cb5a70ccd59e6669e7324f73f8fea494e57cd208e6520b05e8c3",
+      "width": 192,
+      "height": 192,
+      "format": "PNG"
+    },
+    {
+      "path": "assets/icon-512.png",
+      "bytes": 102996,
+      "sha256": "e1eeab742b7165e70bc608c868a0a3de00b5b06f9c1ee69f183abcde96d142bb",
+      "width": 512,
+      "height": 512,
+      "format": "PNG"
+    },
+    {
+      "path": "assets/intro-boot.png",
+      "bytes": 545025,
+      "sha256": "0c9247ad923f13a38eb37a724cc65d2f12f9319f463652abf9ff44efbd2a2f93",
+      "width": 1280,
+      "height": 720,
+      "format": "PNG"
+    },
+    {
+      "path": "assets/intro-boot.svg",
+      "bytes": 84157,
+      "sha256": "2ce2bb71fc7ccb0b439c081d2efe28a974ad10e6deade7730115886f89a2e283"
+    },
+    {
+      "path": "assets/logo-vx.png",
+      "bytes": 702244,
+      "sha256": "a720b7b51d72609896f055489d340d582904650e9b95da9248fd4373bd0b8724",
+      "width": 1024,
+      "height": 1024,
+      "format": "PNG"
+    },
+    {
+      "path": "assets/logo-vx.svg",
+      "bytes": 17789,
+      "sha256": "b05013cf6ce6728e063d1445e54e7209fe174e83c2a5458c9f672826768bd97b"
+    },
+    {
+      "path": "assets/logo-wordmark.png",
+      "bytes": 318159,
+      "sha256": "de4baa162b23f1aa4f4e727d76476f704f04a79e0ff9fabce4c2abb076021038",
+      "width": 1640,
+      "height": 500,
+      "format": "PNG"
+    },
+    {
+      "path": "assets/logo-wordmark.svg",
+      "bytes": 35740,
+      "sha256": "bcbefa863ed4c6e94edb1ad3027b51a333043b5b27a9a8fa74cfd2e16c908b1b"
+    },
+    {
+      "path": "assets/logo.png",
+      "bytes": 618151,
+      "sha256": "4eb808a995bbc4f28c43a203909135d756763679e4e4109e01781de4b2e1df95",
+      "width": 1024,
+      "height": 1024,
+      "format": "PNG"
+    },
+    {
+      "path": "assets/logo.svg",
+      "bytes": 15041,
+      "sha256": "1dc2c01099cbc74f5ffc74fb706e3f89d64a251342c7b36f45130ba03c61000f"
+    },
+    {
+      "path": "assets/mission-map.png",
+      "bytes": 133280,
+      "sha256": "42158635ad285cb50e33af52ee4d9ec9858eee7fa9e3acac5115136800514bcb",
+      "width": 1100,
+      "height": 620,
+      "format": "PNG"
+    },
+    {
+      "path": "assets/mission-map.svg",
+      "bytes": 32941,
+      "sha256": "cdf15de460db806145e92e8fab45b25119897963bbc52469da6d7173539df927"
+    },
+    {
+      "path": "assets/png/arduino.png",
+      "bytes": 153187,
+      "sha256": "ce0affab00425ced653021de7d25cd010853e6f97d3d39345311edb2c9d1d36b",
+      "width": 640,
+      "height": 640,
+      "format": "PNG"
+    },
+    {
+      "path": "assets/png/esp32.png",
+      "bytes": 220156,
+      "sha256": "0880c08e16e1175e6e7b98f22c6be04c7f4da1e7980208decb7a7f91f1deaecf",
+      "width": 640,
+      "height": 640,
+      "format": "PNG"
+    },
+    {
+      "path": "assets/png/esp8266.png",
+      "bytes": 212229,
+      "sha256": "44b6f6ab9c5154f1c68bca1666ac30d812b7e3149b1307fbb9ce4209e707f3d0",
+      "width": 640,
+      "height": 640,
+      "format": "PNG"
+    },
+    {
+      "path": "assets/png/microbit.png",
+      "bytes": 214568,
+      "sha256": "60db86bb122080dc154ac913f09ea6df155737aafe4507593ee9c9bf51665580",
+      "width": 640,
+      "height": 640,
+      "format": "PNG"
+    },
+    {
+      "path": "assets/png/raspberry-pi-pico.png",
+      "bytes": 150465,
+      "sha256": "60b4e501b2bd3840a1ff357e1e2a3ac7f0cb631e42ec96254ede2e3c6198cff5",
+      "width": 640,
+      "height": 640,
+      "format": "PNG"
+    },
+    {
+      "path": "assets/png/raspberry-pi.png",
+      "bytes": 189526,
+      "sha256": "f79c36ed50cb1aed6e856b8e8f0e7cc85d58826d64946e92f2ae8f4c2eecd53f",
+      "width": 640,
+      "height": 640,
+      "format": "PNG"
+    },
+    {
+      "path": "assets/png/stm32.png",
+      "bytes": 187494,
+      "sha256": "d5d543472da624eadf238664fd770d2be3ddcaba8555b32b3dcf469d637dde82",
+      "width": 640,
+      "height": 640,
+      "format": "PNG"
+    },
+    {
+      "path": "assets/social-preview.png",
+      "bytes": 518706,
+      "sha256": "8bc9e77645e68c14c171ef25e52819b717f14d9391893725efd406706c4581c9",
+      "width": 1280,
+      "height": 640,
+      "format": "PNG"
+    },
+    {
+      "path": "assets/social-preview.svg",
+      "bytes": 56238,
+      "sha256": "7902f061ea6d55b64714851a9ca6b3f9bb906ac6bf2ba94ea77c5d4535823aeb"
+    },
+    {
+      "path": "assets/telemetry.svg",
+      "bytes": 4680,
+      "sha256": "df8aa56b609604e290cef4c1e21301908b740c50fcb693869f52e39faa8e5952"
+    },
+    {
+      "path": "assets/typing.svg",
+      "bytes": 6165,
+      "sha256": "bfc51b17b83de965a56977df0ec3fdf7a6918aec41969f75a9d4e7a48877d14d"
+    },
+    {
+      "path": "assets/wide/arduino.svg",
+      "bytes": 13247,
+      "sha256": "be1949bda6f1b89dab397cc25055bb558814625bf3d3b717c021a4965685cb27"
+    },
+    {
+      "path": "assets/wide/esp32.svg",
+      "bytes": 15616,
+      "sha256": "1d1ea99fa0710991b36d43c6e83c4bd60443ac6703c3d47189e5dc3e7f45a463"
+    },
+    {
+      "path": "assets/wide/esp8266.svg",
+      "bytes": 14803,
+      "sha256": "20b71d2da40ff13fd1c4beb847980789029791ff1af46b42a5609af8cd6c8ca3"
+    },
+    {
+      "path": "assets/wide/microbit.svg",
+      "bytes": 12990,
+      "sha256": "4e38366d579e446cd8d1bb05d17686938b8439de9f7096487bb5c675ac6b2e9d"
+    },
+    {
+      "path": "assets/wide/raspberry-pi-pico.svg",
+      "bytes": 17271,
+      "sha256": "e8691cfdffc685b65be9c1313913c45e07597e22034dde3ef6f9c0cb59e0779b"
+    },
+    {
+      "path": "assets/wide/raspberry-pi.svg",
+      "bytes": 18394,
+      "sha256": "7945bc234cd69404d60a6e50e2f120625574d53428f46678b0e2ecce4ef977f4"
+    },
+    {
+      "path": "assets/wide/stm32.svg",
+      "bytes": 30193,
+      "sha256": "95eb15f8ba3b048e4ceb98ae3b47787bad16d43592239a99747c771e2998573b"
+    }
+  ]
+}
