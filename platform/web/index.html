@@ -3,22 +3,24 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#080A0C">
+<meta name="description" content="VYRON-X fire-rescue vehicle command center">
 <title>VYRON-X AI — Command Center</title>
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
 <header class="topbar">
   <div class="brand">
-    <span class="logo">VX</span>
+    <img class="brand-mark" src="../../assets/logo-wordmark.svg" alt="VYRON-X fire-rescue logo and wordmark">
     <div>
       <h1>VYRON-X AI</h1>
       <p class="sub">Fire fighting vehicle — command center</p>
     </div>
   </div>
-  <div class="chips">
-    <span id="linkChip" class="chip">link: unknown</span>
+  <div class="chips" role="group" aria-label="Connection status">
+    <span id="linkChip" class="chip" role="status">link: unknown</span>
     <span id="simChip" class="chip warn hidden">SIMULATION</span>
-    <span id="connChip" class="chip bad">offline</span>
+    <span id="connChip" class="chip bad" role="status" aria-live="polite">offline</span>
   </div>
 </header>
 
@@ -27,12 +29,12 @@
   <input id="token" type="password" autocomplete="off" placeholder="Used once to create a short-lived session">
   <button id="connectBtn" class="btn">Connect</button>
   <button id="disconnectBtn" class="btn ghost">Disconnect</button>
-  <span id="authMsg" class="muted"></span>
+  <span id="authMsg" class="muted" role="status" aria-live="polite"></span>
 </section>
 
 <main class="grid">
-  <section class="card tiles-card">
-    <h2>Vehicle state</h2>
+  <section class="card tiles-card" aria-labelledby="vehicleHeading">
+    <h2 id="vehicleHeading">Vehicle state</h2>
     <div class="tiles">
       <div class="tile"><span>State</span><strong id="tState">—</strong></div>
       <div class="tile"><span>Mode</span><strong id="tMode">—</strong></div>
@@ -48,10 +50,10 @@
     <p class="muted small" id="firmwareLine">firmware: —</p>
   </section>
 
-  <section class="card drive-card">
-    <h2>Manual drive</h2>
-    <p class="muted small">Release the stick or lose the page and motion stops. The firmware also expires every motion command.</p>
-    <div class="joystick" id="joy" role="application" aria-label="Drive joystick" tabindex="0">
+  <section class="card drive-card" aria-labelledby="driveHeading">
+    <h2 id="driveHeading">Manual drive</h2>
+    <p class="muted small" id="driveInstructions">Release the stick or lose the page and motion stops. The firmware also expires every motion command.</p>
+    <div class="joystick" id="joy" role="application" aria-label="Drive joystick" aria-describedby="driveInstructions" tabindex="0">
       <div class="joy-ring"></div>
       <div class="joy-knob" id="knob"></div>
     </div>
@@ -61,7 +63,7 @@
       <output id="speedOut">60%</output>
     </div>
     <div class="row buttons">
-      <button class="btn" data-cmd="motion.stop">STOP</button>
+      <button class="btn stop-btn" data-cmd="motion.stop">STOP</button>
       <button class="btn danger" id="estopBtn">EMERGENCY STOP</button>
       <button class="btn ghost" id="resetBtn">RESET</button>
     </div>
@@ -85,18 +87,18 @@
     <p class="muted small">Diagonal movement is not implemented: the firmware has four discrete motor commands, so the stick maps to one direction at a time.</p>
   </section>
 
-  <section class="card log-card">
-    <h2>Commands</h2>
+  <section class="card log-card" aria-labelledby="commandsHeading">
+    <h2 id="commandsHeading">Commands</h2>
     <div class="log" id="cmdLog"><p class="muted small">No commands yet.</p></div>
   </section>
 
-  <section class="card events-card">
-    <h2>Events</h2>
+  <section class="card events-card" aria-labelledby="eventsHeading">
+    <h2 id="eventsHeading">Events</h2>
     <div class="log" id="eventLog"><p class="muted small">Waiting for data.</p></div>
   </section>
 
-  <section class="card camera-card">
-    <h2>Live camera & video recording</h2>
+  <section class="card camera-card" aria-labelledby="cameraHeading">
+    <h2 id="cameraHeading">Live camera & video recording</h2>
     <div class="camera-frame">
       <img id="cameraFrame" alt="VYRON-X camera stream" hidden>
       <div id="cameraPlaceholder" class="camera-placeholder">Camera not configured</div>
@@ -113,8 +115,8 @@
     <p class="muted small" id="cameraVisionResult">AI vision: advisory only; not a certified fire detector and cannot operate the pump or motors.</p>
   </section>
 
-  <section class="card archive-card">
-    <h2>Persistent event & telemetry archive</h2>
+  <section class="card archive-card" aria-labelledby="archiveHeading">
+    <h2 id="archiveHeading">Persistent event & telemetry archive</h2>
     <div class="tiles">
       <div class="tile"><span>Local records</span><strong id="archiveTotal">—</strong></div>
       <div class="tile"><span>Waiting to sync</span><strong id="archivePending">—</strong></div>
@@ -123,8 +125,8 @@
       <div class="tile"><span>Video cloud uploads</span><strong id="archiveMediaSync">—</strong></div>
     </div>
     <div class="row archive-controls">
-      <input id="archiveSearch" type="search" maxlength="120" placeholder="Search events or sensor data">
-      <select id="archiveKind">
+      <input id="archiveSearch" type="search" maxlength="120" aria-label="Search events or sensor data" placeholder="Search events or sensor data">
+      <select id="archiveKind" aria-label="Record type">
         <option value="">All record types</option>
         <option value="event">Events</option>
         <option value="telemetry">Telemetry snapshots</option>
@@ -142,8 +144,8 @@
     <p class="muted small" id="archiveMessage"></p>
   </section>
 
-  <section class="card settings-card" id="settingsCard">
-    <h2>Secure integration settings</h2>
+  <section class="card settings-card" id="settingsCard" aria-labelledby="settingsHeading">
+    <h2 id="settingsHeading">Secure integration settings</h2>
     <p class="muted small">Credentials are saved to the server-side .env file. Existing secrets are never returned to this browser. Startup-managed services need a dashboard restart after changes.</p>
     <div class="settings-grid">
       <div class="settings-group">
@@ -208,8 +210,8 @@
     <p class="muted small" id="settingsMessage"></p>
   </section>
 
-  <section class="card voice-card" id="voiceCard">
-    <h2>AI voice & telephony <span class="chip warn">beta</span></h2>
+  <section class="card voice-card" id="voiceCard" aria-labelledby="voiceHeading">
+    <h2 id="voiceHeading">AI voice & telephony <span class="chip warn">beta</span></h2>
     <p class="muted small">Phone call control center. Backend telephony must be configured for real calls.</p>
     <div class="tiles">
       <div class="tile"><span>Call state</span><strong id="vCallState">IDLE</strong></div>
@@ -220,15 +222,15 @@
       <div class="tile"><span>SIM800L link</span><strong id="vBackend">—</strong></div>
     </div>
     <div class="row" style="margin-top:10px">
-      <input id="callNumber" type="text" placeholder="+880..." style="flex:1 1 180px">
+      <input id="callNumber" type="text" aria-label="Phone number to call" placeholder="+880..." style="flex:1 1 180px">
       <button class="btn" id="callBtn">Call</button>
       <button class="btn" id="answerBtn">Answer</button>
-      <input id="callPin" type="password" maxlength="64" autocomplete="off" placeholder="Caller PIN (if required)">
+      <input id="callPin" type="password" maxlength="64" autocomplete="off" aria-label="Caller PIN" placeholder="Caller PIN (if required)">
       <button class="btn ghost" id="verifyPinBtn">Verify PIN</button>
       <button class="btn danger" id="hangupBtn">Hang up</button>
     </div>
     <div class="row" style="margin-top:10px">
-      <input id="assistantText" type="text" maxlength="4000"
+      <input id="assistantText" type="text" maxlength="4000" aria-label="Ask the assistant or enter a safe text command"
              placeholder="Ask about status, battery, fire or give a safe text command..."
              style="flex:1 1 280px">
       <button class="btn" id="assistantSendBtn">Ask AI / send text command</button>
@@ -253,8 +255,8 @@
     <p class="muted small" id="voiceMsg"></p>
   </section>
 
-  <section class="card sim-card hidden" id="simCard">
-    <h2>Simulation inputs <span class="chip warn">not hardware</span></h2>
+  <section class="card sim-card hidden" id="simCard" aria-labelledby="simHeading">
+    <h2 id="simHeading">Simulation inputs <span class="chip warn">not hardware</span></h2>
     <p class="muted small">These controls change the simulated device only. They do not exist on the vehicle.</p>
     <div class="row">
       <label>Physical E-stop <input type="checkbox" id="simEstop"></label>
