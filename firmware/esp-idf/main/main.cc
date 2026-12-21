@@ -18,6 +18,7 @@
 #include "esp_event.h"
 #include "esp_log.h"
 #include "esp_netif.h"
+#include "esp_system.h"
 #include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -155,15 +156,27 @@ extern "C" void app_main(void) {
   auto* audioDevice = new vyron::esp::I2sAudioDevice();
   std::string audioError;
   const auto profile = boardProfile();
+  TaskHandle_t voiceHandle = nullptr;
   if (audioDevice->begin(profile, audioError)) {
     ESP_LOGI(kTag, "I2S audio started for board %s", profile.board_name.c_str());
-    xTaskCreate(voiceTask, "vyron_voice", 8192, audioDevice, 5, nullptr);
+    xTaskCreate(voiceTask, "vyron_voice", 8192, audioDevice, 5, &voiceHandle);
   } else {
     ESP_LOGE(kTag, "Audio disabled: %s", audioError.c_str());
   }
 
+  uint32_t lastReportMs = 0;
   while (true) {
     firmwareLink.poll();
+    const uint32_t nowMs = static_cast<uint32_t>(esp_log_timestamp());
+    if (lastReportMs == 0 || nowMs - lastReportMs >= 30000) {
+      lastReportMs = nowMs;
+      const uint32_t stackWords = voiceHandle != nullptr
+          ? static_cast<uint32_t>(uxTaskGetStackHighWaterMark(voiceHandle)) : 0;
+      ESP_LOGI(kTag, "health heap_free=%u heap_min=%u voice_stack_min=%u words",
+               static_cast<unsigned>(esp_get_free_heap_size()),
+               static_cast<unsigned>(esp_get_minimum_free_heap_size()),
+               static_cast<unsigned>(stackWords));
+    }
     vTaskDelay(pdMS_TO_TICKS(20));
   }
 }

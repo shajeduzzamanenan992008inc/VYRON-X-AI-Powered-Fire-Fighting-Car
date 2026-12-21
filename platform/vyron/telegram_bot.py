@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import os
 import queue
+import secrets
 import sys
 import threading
 import time
@@ -81,7 +82,8 @@ def is_authorised(chat_id: int, allowed: set[int]) -> bool:
 
 
 def parse_update(update: dict) -> tuple[int, str] | None:
-    message = update.get("message") or update.get("edited_message")
+    # Edited messages are ignored: an edit must never replay an actuator command.
+    message = update.get("message")
     if not isinstance(message, dict):
         return None
     chat = message.get("chat") or {}
@@ -187,6 +189,46 @@ def _api(token: str, method: str, payload: dict | None = None, timeout: int = 40
         return json.loads(response.read().decode())
 
 
+def _send_photo_request(token: str, chat_id: int, photo_bytes: bytes,
+                        caption: str = "", timeout: int = 30) -> dict:
+    """Upload one bounded JPEG/PNG evidence image with Telegram sendPhoto."""
+    data = bytes(photo_bytes or b"")
+    if not data or len(data) > 10 * 1024 * 1024:
+        raise ValueError("photo must be 1 byte to 10 MB")
+    if data[:3] == b"\xff\xd8\xff":
+        filename, content_type = "evidence.jpg", "image/jpeg"
+    elif data[:8] == b"\x89PNG\r\n\x1a\n":
+        filename, content_type = "evidence.png", "image/png"
+    else:
+        raise ValueError("only JPEG or PNG evidence is accepted")
+    boundary = "----vyron" + secrets.token_hex(12)
+    body = bytearray()
+
+    def add_field(name: str, value: str) -> None:
+        body.extend(("--%s\r\nContent-Disposition: form-data; name=\"%s\"\r\n\r\n%s\r\n"
+                     % (boundary, name, value)).encode("utf-8"))
+
+    add_field("chat_id", str(int(chat_id)))
+    text = str(caption or "").strip()[:1024]
+    if text:
+        add_field("caption", text)
+    body.extend(("--%s\r\nContent-Disposition: form-data; name=\"photo\"; filename=\"%s\"\r\n"
+                 "Content-Type: %s\r\n\r\n" % (boundary, filename, content_type)).encode("utf-8"))
+    body.extend(data)
+    body.extend(b"\r\n")
+    body.extend(("--%s--\r\n" % boundary).encode("utf-8"))
+    request = urllib.request.Request(
+        "https://api.telegram.org/bot%s/sendPhoto" % token,
+        data=bytes(body),
+        headers={"Content-Type": "multipart/form-data; boundary=" + boundary},
+    )
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        value = json.loads(response.read().decode("utf-8"))
+    if not isinstance(value, dict):
+        raise ValueError("Telegram returned malformed JSON")
+    return value
+
+
 def run_polling(hub: Hub, token: str, allowed: set[int], interval: float = 1.0,
                 stop_event: threading.Event | None = None) -> None:
     offset = 0
@@ -225,13 +267,26 @@ def run_polling(hub: Hub, token: str, allowed: set[int], interval: float = 1.0,
 class TelegramNotifier:
     """Bounded background sender for allowlisted Telegram alert recipients."""
 
-    def __init__(self, token: str, allowed: set[int], api=None, max_queue: int = 128):
+    def __init__(self, token: str, allowed: set[int], api=None, max_queue: int = 128,
+                 dedupe_window_s: float = 5.0, clock=None, photo_api=None):
         self.token = token
         self.allowed = set(allowed)
         self._api = api or _api
-        self._queue: queue.Queue[str] = queue.Queue(maxsize=max_queue)
+        self._photo_api = photo_api or _send_photo_request
+        self._queue: queue.Queue = queue.Queue(maxsize=max_queue)
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
+        self._clock = clock or time.monotonic
+        self._dedupe_window_s = max(0.0, float(dedupe_window_s))
+        self._lock = threading.Lock()
+        self._recent: dict[str, float] = {}
+        self.sent = 0
+        self.failed = 0
+        self.dropped = 0
+        self.deduplicated = 0
+        self.photos_sent = 0
+        self.photo_failed = 0
+        self.photo_dropped = 0
 
     def start(self) -> None:
         if self._thread is not None and self._thread.is_alive():
@@ -244,30 +299,100 @@ class TelegramNotifier:
         text = str(message).strip()
         if not text or self._stop.is_set():
             return False
-        try:
-            self._queue.put_nowait(text[:3500])
+        payload = text[:3500]
+        now = self._clock()
+        with self._lock:
+            if len(self._recent) > 64:
+                cutoff = now - max(self._dedupe_window_s, 60.0)
+                self._recent = {key: stamp for key, stamp in self._recent.items() if stamp >= cutoff}
+            previous = self._recent.get(payload)
+            if previous is not None and now - previous < self._dedupe_window_s:
+                self.deduplicated += 1
+                return False
+            try:
+                self._queue.put_nowait(payload)
+            except queue.Full:
+                self.dropped += 1
+                return False
+            self._recent[payload] = now
             return True
-        except queue.Full:
+
+    def notify_photo(self, photo_bytes, caption: str = "") -> bool:
+        """Queue one bounded JPEG/PNG evidence image for allowlisted chats."""
+        if self._stop.is_set():
             return False
+        try:
+            data = bytes(photo_bytes)
+        except Exception:
+            return False
+        if not data or len(data) > 10 * 1024 * 1024:
+            return False
+        if not (data[:3] == b"\xff\xd8\xff" or data[:8] == b"\x89PNG\r\n\x1a\n"):
+            return False
+        text = str(caption or "").strip()[:1024]
+        with self._lock:
+            try:
+                self._queue.put_nowait(("photo", data, text))
+            except queue.Full:
+                self.photo_dropped += 1
+                return False
+            return True
 
     def _run(self) -> None:
         while not self._stop.is_set() or not self._queue.empty():
             try:
-                message = self._queue.get(timeout=0.2)
+                item = self._queue.get(timeout=0.2)
             except queue.Empty:
                 continue
             try:
-                for chat_id in sorted(self.allowed):
-                    try:
-                        self._api(
-                            self.token, "sendMessage",
-                            {"chat_id": chat_id, "text": message}, timeout=15,
-                        )
-                    except (urllib.error.URLError, TimeoutError, OSError):
-                        # The device control loop must not block on Telegram outages.
-                        continue
+                if isinstance(item, tuple) and item and item[0] == "photo":
+                    _, photo, caption = item
+                    for chat_id in sorted(self.allowed):
+                        try:
+                            self._photo_api(self.token, chat_id, photo, caption)
+                        except Exception:
+                            with self._lock:
+                                self.photo_failed += 1
+                            continue
+                        with self._lock:
+                            self.photos_sent += 1
+                else:
+                    message = str(item)
+                    for chat_id in sorted(self.allowed):
+                        try:
+                            self._api(
+                                self.token, "sendMessage",
+                                {"chat_id": chat_id, "text": message}, timeout=15,
+                            )
+                        except (urllib.error.URLError, TimeoutError, OSError):
+                            # The device control loop must not block on Telegram outages.
+                            with self._lock:
+                                self.failed += 1
+                            continue
+                        else:
+                            with self._lock:
+                                self.sent += 1
+            except Exception:
+                with self._lock:
+                    self.failed += 1
             finally:
                 self._queue.task_done()
+
+    def status(self) -> dict:
+        with self._lock:
+            return {
+                "configured": bool(self.token),
+                "worker_running": bool(self._thread and self._thread.is_alive()),
+                "allowed_recipients": len(self.allowed),
+                "queue_depth": self._queue.qsize(),
+                "sent": self.sent,
+                "failed": self.failed,
+                "dropped": self.dropped,
+                "deduplicated": self.deduplicated,
+                "photos_sent": self.photos_sent,
+                "photo_failed": self.photo_failed,
+                "photo_dropped": self.photo_dropped,
+            }
 
     def close(self, timeout: float = 2.0) -> None:
         self._stop.set()

@@ -9,7 +9,7 @@
   var state = {
     timeline: [], source: null, joystick: null, current: null,
     csrf: "", authenticated: false, streamTimer: null, streamGeneration: 0,
-    voiceStatusTimer: null
+    voiceStatusTimer: null, actuationBusy: false, latestVisionEvent: null
   };
   var el = function (id) { return document.getElementById(id); };
 
@@ -67,6 +67,7 @@
             state.voiceStatusTimer = setInterval(state.voiceStatusRefresh, 5000);
           }
         }
+        if (typeof state.commsRefresh === "function") state.commsRefresh();
       })
       .catch(function () { setConn(false); });
   }
@@ -185,6 +186,33 @@
     el("tPump").className = t.pump ? "ok" : "";
     el("tServo").textContent = t.servo_angle + "°";
     el("tDist").textContent = t.distance_valid ? t.distance_cm + " cm" : "n/a";
+    var flameList = Array.isArray(t.flame) ? t.flame : [];
+    var flameCount = flameList.filter(Boolean).length;
+    var flameEl = el("tFlame");
+    if (flameEl) {
+      flameEl.textContent = flameCount ? "ALERT " + flameCount + "/" + flameList.length : "clear";
+      flameEl.className = flameCount ? "bad" : "ok";
+    }
+    var gasEl = el("tGas");
+    if (gasEl) {
+      gasEl.textContent = t.gas ? "ALERT" : "clear";
+      gasEl.className = t.gas ? "bad" : "ok";
+    }
+    var banner = el("alertBanner");
+    if (banner) {
+      var alerts = [];
+      if (flameCount) alerts.push("Flame sensor warning: " + flameCount + " sensor(s) active — verify visually. Pump stays off unless safety rules allow it.");
+      if (t.gas) alerts.push("Gas or smoke sensor warning — keep clear and inspect.");
+      if (t.estop) alerts.push("Emergency stop latched" + (t.estop_input ? " (physical switch pressed)" : "") + ".");
+      if (t.critical) alerts.push("Critical hardware fault: " + (t.fault_names.join(", ") || "unknown") + ".");
+      if (alerts.length) {
+        banner.textContent = alerts.join(" · ");
+        banner.classList.remove("hidden");
+      } else {
+        banner.textContent = "";
+        banner.classList.add("hidden");
+      }
+    }
     el("tTemp").textContent = t.temperature_c.toFixed(1) + " °C";
     el("tUptime").textContent = (t.uptime_ms / 1000).toFixed(1) + " s";
     el("firmwareLine").textContent = "firmware: " + t.firmware +
@@ -321,30 +349,63 @@
   }
 
   /* ---------------- wiring ---------------- */
+  function lockActuation(lock) {
+    Array.prototype.forEach.call(document.querySelectorAll("[data-actuation]"), function (button) {
+      if (lock) {
+        button.dataset.priorDisabled = button.disabled ? "1" : "";
+        button.disabled = true;
+      } else {
+        button.disabled = button.dataset.priorDisabled === "1";
+      }
+    });
+  }
+
+  function lockedSend(button, type, args) {
+    if (state.actuationBusy) return;
+    state.actuationBusy = true;
+    lockActuation(true);
+    var original = button ? button.textContent : "";
+    if (button) {
+      button.setAttribute("aria-busy", "true");
+      button.textContent = "Sending…";
+    }
+    Promise.resolve(send(type, args)).finally(function () {
+      state.actuationBusy = false;
+      lockActuation(false);
+      if (button) {
+        button.removeAttribute("aria-busy");
+        button.textContent = original;
+      }
+    });
+  }
+
   function setupButtons() {
     Array.prototype.forEach.call(document.querySelectorAll("[data-cmd]"), function (button) {
-      button.addEventListener("click", function () { send(button.dataset.cmd, {}); });
+      button.addEventListener("click", function () {
+        if (button.dataset.cmd === "motion.stop") { send("motion.stop", {}); return; }
+        lockedSend(button, button.dataset.cmd, {});
+      });
     });
     el("estopBtn").addEventListener("click", function () { send("safety.estop"); });
     el("resetBtn").addEventListener("click", function () {
       if (confirm("Reset clears latched faults. The physical E-stop must be released.")) {
-        send("safety.reset");
+        lockedSend(el("resetBtn"), "safety.reset", {});
       }
     });
     el("speed").addEventListener("input", function () {
       el("speedOut").textContent = el("speed").value + "%";
     });
     el("modeManual").addEventListener("click", function () {
-      send("mode.set", { mode: "manual" });
+      lockedSend(el("modeManual"), "mode.set", { mode: "manual" });
     });
     el("modeAssisted").addEventListener("click", function () {
-      send("mode.set", { mode: "assisted" });
+      lockedSend(el("modeAssisted"), "mode.set", { mode: "assisted" });
     });
     el("nozzleAngle").addEventListener("input", function () {
       el("nozzleOut").textContent = el("nozzleAngle").value + "°";
     });
     el("nozzleSetBtn").addEventListener("click", function () {
-      send("nozzle.set", { angle: parseInt(el("nozzleAngle").value, 10) });
+      lockedSend(el("nozzleSetBtn"), "nozzle.set", { angle: parseInt(el("nozzleAngle").value, 10) });
     });
     el("connectBtn").addEventListener("click", connect);
     el("disconnectBtn").addEventListener("click", disconnect);
@@ -585,6 +646,7 @@
       if (event.key === "Enter") sendAssistantText();
     });
     state.aiRefresh = function () {
+      if (!state.authenticated) return;
       apiFetch("/api/ai/status")
         .then(function (response) { return response.ok ? response.json() : null; })
         .then(function (data) {
@@ -932,16 +994,186 @@
           "ADVISORY ONLY · No actuator action: " + data.observation;
         el("cameraMessage").textContent =
           "Human inspection required. The AI result does not confirm fire class.";
+        refreshVisionHistory();
       }).catch(function(error){
         el("cameraVisionResult").textContent="Vision analysis unavailable: "+error.message;
+      });
+    });
+    function renderVisionHistory(data) {
+      var target = el("visionHistory");
+      if (!target) return;
+      var events = data.events || [];
+      target.textContent = "";
+      if (!events.length) {
+        var empty = document.createElement("p");
+        empty.className = "muted small";
+        empty.textContent = "No advisory events yet. Run “AI visual advisory” to record one.";
+        target.appendChild(empty);
+      } else {
+        events.slice().reverse().forEach(function (event) {
+          var line = document.createElement("div");
+          line.className = "logline";
+          var tag = document.createElement("span");
+          tag.className = "tag";
+          tag.textContent = new Date(event.timestamp_ms).toLocaleTimeString() + " · " + event.state;
+          var body = document.createElement("span");
+          body.className = "body";
+          body.textContent = "label " + event.label + " · confidence " +
+            Number(event.confidence).toFixed(2) + " · " +
+            (event.accepted ? event.reason || "advisory only" : event.reason) +
+            " · actuator: " + event.actuator_action;
+          line.appendChild(tag);
+          line.appendChild(body);
+          target.appendChild(line);
+        });
+      }
+      var latest = null;
+      for (var i = events.length - 1; i >= 0; i -= 1) {
+        if (events[i].accepted && (events[i].label === "flame" || events[i].label === "smoke")) {
+          latest = events[i];
+          break;
+        }
+      }
+      state.latestVisionEvent = latest;
+      ["visionConfirmFire", "visionConfirmSmoke", "visionFalseAlarm", "visionNeedsInspection"].forEach(function (id) {
+        var button = el(id);
+        if (button) button.disabled = !latest;
+      });
+    }
+    function refreshVisionHistory() {
+      if (!state.authenticated) return;
+      apiFetch("/api/vision/history?limit=10")
+        .then(function (response) {
+          if (!response.ok) throw new Error("HTTP " + response.status);
+          return response.json();
+        })
+        .then(renderVisionHistory)
+        .catch(function () { /* the next refresh retries */ });
+    }
+    function confirmVision(decision) {
+      if (!state.latestVisionEvent) {
+        el("visionConfirmMessage").textContent = "No advisory detection to confirm.";
+        return;
+      }
+      el("visionConfirmMessage").textContent = "Recording operator observation…";
+      apiFetch("/api/vision/confirm", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ decision: decision, frame_id: state.latestVisionEvent.frame_id })
+      }).then(function (response) {
+        return response.json().then(function (data) {
+          if (!response.ok) throw new Error(data.error || ("HTTP " + response.status));
+          return data;
+        });
+      }).then(function () {
+        el("visionConfirmMessage").textContent =
+          "Operator observation stored as an advisory record. No actuator command was sent.";
+        refreshVisionHistory();
+      }).catch(function (error) {
+        el("visionConfirmMessage").textContent = "Confirmation failed: " + error.message;
+      });
+    }
+    var visionDecisions = {
+      visionConfirmFire: "fire_observed",
+      visionConfirmSmoke: "smoke_observed",
+      visionFalseAlarm: "false_alarm",
+      visionNeedsInspection: "needs_inspection"
+    };
+    Object.keys(visionDecisions).forEach(function (id) {
+      var button = el(id);
+      if (button) button.addEventListener("click", function () { confirmVision(visionDecisions[id]); });
+    });
+    state.visionRefresh = refreshVisionHistory;
+    el("cameraTelegramPhoto").addEventListener("click", function () {
+      el("cameraMessage").textContent = "Queueing camera snapshot for Telegram…";
+      apiFetch("/api/telegram/photo", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}"
+      }).then(function (response) {
+        return response.json().then(function (data) {
+          if (!response.ok) throw new Error(data.error || ("HTTP " + response.status));
+          return data;
+        });
+      }).then(function (data) {
+        el("cameraMessage").textContent = data.queued
+          ? "Camera snapshot queued for allowlisted Telegram chats (advisory evidence only)."
+          : "Snapshot was not queued.";
+      }).catch(function (error) {
+        el("cameraMessage").textContent = "Telegram snapshot unavailable: " + error.message;
       });
     });
     el("cameraRefresh").addEventListener("click",refresh);
     el("cameraRecordStart").addEventListener("click",function(){record("start");});
     el("cameraRecordStop").addEventListener("click",function(){record("stop");});
     refresh();
+    refreshVisionHistory();
     setInterval(refresh,5000);
     setInterval(function () { if (cameraEnabled) frame(); },1000);
+  }
+
+  /* ---------------- communications & cloud status ---------------- */
+  function setupComms() {
+    if (!el("commTelegram")) return;
+    function setText(id, text, cls) {
+      var node = el(id);
+      if (!node) return;
+      node.textContent = text;
+      if (cls !== undefined) node.className = cls;
+    }
+    function refresh() {
+      if (!state.authenticated) return;
+      apiFetch("/api/telegram/status")
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (data) {
+          if (!data) { setText("commTelegram", "status unavailable", "bad"); return; }
+          setText("commTelegram", data.configured ? "configured" : "not configured", data.configured ? "ok" : "");
+          var notifier = data.notifier || {};
+          setText("commTelegramWorker", data.configured
+            ? (data.polling_running ? "polling" : "polling stopped") + " · " +
+              (notifier.worker_running ? "sender ready" : "sender stopped") +
+              " · sent " + (notifier.sent || 0) + " · failed " + (notifier.failed || 0)
+            : "not running", data.configured && data.polling_running ? "ok" : "");
+          if (data.error) el("commMessage").textContent = "Telegram error: " + data.error;
+        })
+        .catch(function () { setText("commTelegram", "status unavailable", "bad"); });
+      apiFetch("/api/whatsapp/status")
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (data) {
+          if (!data) { setText("commWhatsApp", "status unavailable", "bad"); return; }
+          setText("commWhatsApp", data.configured
+            ? (data.worker_running ? "configured · worker running" : "configured · worker stopped")
+            : "not configured", data.configured ? "ok" : "");
+          setText("commWhatsAppQueue", data.configured
+            ? "queue " + (data.queue_depth || 0) + " · sent " + (data.sent || 0) +
+              " · failed " + (data.failed || 0) + " · duplicates blocked " + (data.deduplicated || 0)
+            : "not running");
+          if (data.last_error) el("commMessage").textContent = "WhatsApp: " + data.last_error;
+        })
+        .catch(function () { setText("commWhatsApp", "status unavailable", "bad"); });
+      apiFetch("/api/telephony")
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (data) {
+          if (!data) return;
+          setText("commSim", data.backend_available
+            ? "backend ready · call " + (data.state || "IDLE") : "not configured",
+            data.backend_available ? "ok" : "");
+        })
+        .catch(function () { /* next poll retries */ });
+      apiFetch("/api/archive/status")
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (data) {
+          if (!data) return;
+          setText("commCloud", data.cloud_enabled
+            ? "cloud enabled · worker " + (data.sync_worker_running ? "running" : "stopped")
+            : "local only · cloud not configured",
+            data.cloud_enabled && data.sync_worker_running ? "ok" : "");
+          if (data.last_error) el("commMessage").textContent = "Sync: " + data.last_error;
+        })
+        .catch(function () { /* next poll retries */ });
+    }
+    state.commsRefresh = refresh;
+    refresh();
   }
 
   /* ---------------- secure integration settings ---------------- */
@@ -1089,9 +1321,13 @@
     setupVoice();
     setupArchive();
     setupCamera();
+    setupComms();
     setupSettings();
     setInterval(pollEvents, 1500);
     setInterval(pollTelephony, 2000);
+    setInterval(function () {
+      if (state.authenticated && typeof state.commsRefresh === "function") state.commsRefresh();
+    }, 5000);
     el("speedOut").textContent = el("speed").value + "%";
     restoreSession();
   }

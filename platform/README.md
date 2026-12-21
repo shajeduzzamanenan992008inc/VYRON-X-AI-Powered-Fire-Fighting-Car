@@ -15,7 +15,7 @@ labelled "not hardware" exists only in simulation.*
 | --- | --- |
 | Command protocol (allowlist, argument validation, typed acks) | Implemented, tested |
 | Safety gate (E-stop priority, pump interlocks, fault blocking) | Implemented, tested |
-| Web dashboard (state tiles, joystick, E-stop, command feedback, event log) | Implemented and HTTP-tested; no fresh visual browser verification in this phase |
+| Web dashboard (state tiles, joystick, E-stop, command feedback, event log) | Implemented; Phase 14 real-Chrome browser E2E covers login, live telemetry, alerts, comms tiles, pending lock, keyboard focus, reduced motion and desktop/tablet/mobile layout with the simulated device. Connected-vehicle and screen-reader checks are not verified |
 | Telegram bot (long polling, chat allowlist, same command path) | Integrated into the dashboard as an optional background worker; command polling and queued sensor alerts are unit-tested, but not live-tested without credentials |
 | Cloud AI text assistant | Server-side OpenAI/Gemini API-key integration, live telemetry context and language-aware replies; no LLM-originated hardware commands. Dashboard speech transcription is separate from phone-call audio. |
 | WhatsApp Cloud API | Optional allowlisted two-way text commands, HMAC-verified webhook, asynchronous alerts; requires a Meta Business app, public HTTPS callback and credentials |
@@ -165,15 +165,33 @@ chain; current transcription language is reported by the configured provider.
 ## Tests
 
 ```bash
-bash ./run_tests.sh      # standard-library unittest suite
+bash ./run_tests.sh                    # Python unit/HTTP suite (330 tests in Phase 14)
+node tools/e2e_http_smoke.mjs          # real server HTTP smoke flow
+node tools/e2e_browser_smoke.mjs       # real Chromium/Chrome CDP browser smoke
 ```
 
 The HTTP tests start a real `DashboardServer` on an ephemeral port and use
 `http.client`, so routing, session authentication, CSRF, SSE tickets and the
-command path are exercised. The Phase 8 integration run passed all 241 platform
-tests, including capability-aware sensor-tool coverage. The firmware host
-suite passed 284 checks, including mock audio device/interface tests; no board
-build or physical hardware was verified.
+command path are exercised. The browser smoke test starts the real server in
+simulation mode and drives installed Chrome/Chromium headlessly over CDP; it
+prints `E2E_BROWSER_SKIPPED` if no browser is installed (set `CHROME_PATH` to
+choose one). Firmware host tests live in
+`../VYRON_X_Fire_Fighting_Car/tests/host/run_tests.sh` (295 checks) and
+`../firmware/esp-idf/host_tests/run_tests.sh` (312 checks). Compilation and
+host tests do not prove physical hardware behaviour.
+
+## Archive backup and restore
+
+Export from the dashboard or with `ArchiveStore.export_json()`. Validate or
+restore a backup file idempotently (records already present are skipped;
+imported records are marked unsynced so cloud sync re-uploads them):
+
+```bash
+python tools/restore_archive.py --archive data/vyron_archive.sqlite3 --input backup.json --dry-run
+python tools/restore_archive.py --archive data/vyron_archive.sqlite3 --input backup.json
+```
+
+Exit codes: 0 success, 1 invalid backup/arguments, 2 some records rejected.
 
 ## Files
 
@@ -312,3 +330,5 @@ not supported on UNO/Nano/Mega or the current GIGA adapter.
 ## AI visual advisory
 
 When a camera stream and OpenAI/Gemini vision-capable model are configured, the dashboard can analyse a current JPEG frame and save a visual advisory to the event archive. It describes possible visible smoke-like haze, flame-like light, obstacles and uncertainty. This is not a trained/certified fire classifier, does not determine fire class or extinguishing-agent compatibility, and is never allowed to start the pump or motors. Human inspection remains required.
+
+Phase 14 adds an advisory detection-history panel (`GET /api/vision/history`) and operator confirmation buttons (`POST /api/vision/confirm`). Confirmations are stored as `vision.human_confirmation` archive records with `authority=advisory_only` and `actuator_action=none`; they never send actuator commands. The deterministic vision pipeline (`vyron/vision.py`) remains blocked until a licensed model card, weights and inference backend exist; see `docs/PHASE_12_FIRE_DETECTION_MODEL_EVALUATION.md`.

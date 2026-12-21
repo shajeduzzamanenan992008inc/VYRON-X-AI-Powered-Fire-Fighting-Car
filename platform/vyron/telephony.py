@@ -16,7 +16,7 @@ from typing import Callable, Optional, Protocol
 
 from .caller_auth import CallerAuthenticator
 from .device import Telemetry
-from .languages import LanguageRegistry
+from .languages import DTMF_LANGUAGE_MENU, LanguageRegistry
 
 
 class CallDirection(str, Enum):
@@ -238,6 +238,26 @@ class TelephonyManager:
     def set_call_language(self, code: str) -> None:
         if self._active is not None:
             self._active.language = code
+
+    def handle_dtmf(self, digit: str) -> tuple[bool, str]:
+        """Map a keypad digit to the language menu. Never maps to a motion command."""
+        key = str(digit or "").strip()
+        if self._active is None:
+            return False, "no active call"
+        if len(key) != 1 or key not in "0123456789*#":
+            return False, "invalid DTMF digit"
+        if key in ("*", "#"):
+            self._record("call.dtmf_ignored", self._active.number, key, True)
+            return False, "DTMF %s has no language mapping" % key
+        if self._active.direction == CallDirection.INCOMING and not self._active.auth_verified:
+            self._record("call.dtmf_rejected", self._active.number, "PIN not verified", False)
+            return False, "caller PIN is not verified"
+        code = DTMF_LANGUAGE_MENU.get(key)
+        if not code or self.languages.get(code) is None:
+            return False, "unsupported DTMF language selection"
+        self._active.language = code
+        self._record("call.dtmf_language", self._active.number, code, True)
+        return True, code
 
     # -- outgoing calls ----------------------------------------------------
 
