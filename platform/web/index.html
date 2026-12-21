@@ -22,6 +22,7 @@
     <span id="linkChip" class="chip" role="status">link: unknown</span>
     <span id="simChip" class="chip warn hidden">SIMULATION</span>
     <span id="connChip" class="chip bad" role="status" aria-live="polite">offline</span>
+    <span id="roleChip" class="chip hidden" role="status">role: —</span>
   </div>
 </header>
 
@@ -265,6 +266,7 @@
              placeholder="Ask about status, battery, fire or give a safe text command..."
              style="flex:1 1 280px">
       <button class="btn" id="assistantSendBtn">Ask AI / send text command</button>
+      <button class="btn danger hidden" id="assistantConfirmBtn">Confirm sensitive command</button>
       <button class="btn ghost" id="voiceRecordStart">Record voice</button>
       <button class="btn danger" id="voiceRecordStop" disabled>Stop & transcribe</button>
       <button class="btn ghost" id="voiceSpeakReply">Read reply aloud</button>

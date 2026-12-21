@@ -268,7 +268,9 @@ class TelegramNotifier:
     """Bounded background sender for allowlisted Telegram alert recipients."""
 
     def __init__(self, token: str, allowed: set[int], api=None, max_queue: int = 128,
-                 dedupe_window_s: float = 5.0, clock=None, photo_api=None):
+                 dedupe_window_s: float = 5.0, clock=None, photo_api=None,
+                 retry_attempts: int = 2, retry_backoff_s: float = 0.25,
+                 sleeper=None):
         self.token = token
         self.allowed = set(allowed)
         self._api = api or _api
@@ -278,6 +280,9 @@ class TelegramNotifier:
         self._thread: threading.Thread | None = None
         self._clock = clock or time.monotonic
         self._dedupe_window_s = max(0.0, float(dedupe_window_s))
+        self.retry_attempts = max(0, min(int(retry_attempts), 5))
+        self.retry_backoff_s = max(0.0, float(retry_backoff_s))
+        self._sleeper = sleeper or time.sleep
         self._lock = threading.Lock()
         self._recent: dict[str, float] = {}
         self.sent = 0
@@ -287,6 +292,7 @@ class TelegramNotifier:
         self.photos_sent = 0
         self.photo_failed = 0
         self.photo_dropped = 0
+        self.retried = 0
 
     def start(self) -> None:
         if self._thread is not None and self._thread.is_alive():
@@ -338,6 +344,19 @@ class TelegramNotifier:
                 return False
             return True
 
+    def _attempt(self, operation) -> None:
+        """Run one Telegram call with bounded exponential backoff."""
+        for attempt in range(self.retry_attempts + 1):
+            try:
+                operation()
+                return
+            except Exception:
+                if attempt >= self.retry_attempts:
+                    raise
+                with self._lock:
+                    self.retried += 1
+                self._sleeper(self.retry_backoff_s * (2 ** attempt))
+
     def _run(self) -> None:
         while not self._stop.is_set() or not self._queue.empty():
             try:
@@ -349,7 +368,9 @@ class TelegramNotifier:
                     _, photo, caption = item
                     for chat_id in sorted(self.allowed):
                         try:
-                            self._photo_api(self.token, chat_id, photo, caption)
+                            self._attempt(lambda chat_id=chat_id: self._photo_api(
+                                self.token, chat_id, photo, caption
+                            ))
                         except Exception:
                             with self._lock:
                                 self.photo_failed += 1
@@ -360,10 +381,10 @@ class TelegramNotifier:
                     message = str(item)
                     for chat_id in sorted(self.allowed):
                         try:
-                            self._api(
+                            self._attempt(lambda chat_id=chat_id: self._api(
                                 self.token, "sendMessage",
                                 {"chat_id": chat_id, "text": message}, timeout=15,
-                            )
+                            ))
                         except (urllib.error.URLError, TimeoutError, OSError):
                             # The device control loop must not block on Telegram outages.
                             with self._lock:
@@ -392,6 +413,7 @@ class TelegramNotifier:
                 "photos_sent": self.photos_sent,
                 "photo_failed": self.photo_failed,
                 "photo_dropped": self.photo_dropped,
+                "retried": self.retried,
             }
 
     def close(self, timeout: float = 2.0) -> None:
