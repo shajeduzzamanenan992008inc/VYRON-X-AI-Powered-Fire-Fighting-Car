@@ -1,7 +1,7 @@
 # VYRON-X — Final System Architecture
 
 Date: 2026-12-22
-Branch: `phase15/software-completion` at HEAD `7c7836e` (with working-tree changes)
+Documented state: `phase15/software-completion` at HEAD `7c7836e` + working-tree changes. Integrated as commit `53cd7d2` on `phase18/completion-hardening`, merged into `main` by PR #21 at merge commit `e0150c2` (2026-12-22T03:16:22Z).
 License: `LicenseRef-VYRON-X-PANC-1.1` (root `LICENSE`, SHA-256 unchanged)
 
 ## 1. System layers

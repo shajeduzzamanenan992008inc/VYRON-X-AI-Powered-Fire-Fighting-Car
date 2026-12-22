@@ -1,7 +1,7 @@
 # VYRON-X — Final Security and Privacy Audit
 
 Date: 2026-12-22
-Branch: `phase15/software-completion` (HEAD `7c7836e` + working-tree changes)
+Tested state: `phase15/software-completion` HEAD `7c7836e` + working-tree changes. Integrated as commit `53cd7d2` on `phase18/completion-hardening`, merged into `main` by PR #21 at merge commit `e0150c2` (2026-12-22T03:16:22Z).
 
 ## 1. Scope inspected
 
@@ -27,10 +27,10 @@ Branch: `phase15/software-completion` (HEAD `7c7836e` + working-tree changes)
 | ID | Severity | Finding | Status |
 |---|---|---|---|
 | SEC-1 | Low (false positive) | gitleaks `generic-api-key` on `platform/tests/test_hub.py:238` in old commit `b87ae210`: `token = "0123...4567"` inside `test_real_token_is_used`. Synthetic test fixture; current file uses a short test value and the long value is gone. Not a live credential. | Accepted risk; no rotation needed. History rewrite not done (destructive). |
-| SEC-2 | Low (false positive) | gitleaks `generic-api-key` on the literal synthetic test token quoted inside `docs/PHASE_14_REMAINING_BLOCKERS.md:53` and `docs/PHASE_14_INTEGRATION_VERIFICATION.md:157`. | **Fixed in working tree** — literal replaced with `<synthetic 24-char test value>`. Worktree scan clean. |
+| SEC-2 | Low (false positive) | gitleaks `generic-api-key` on the literal synthetic test token quoted inside `docs/PHASE_14_REMAINING_BLOCKERS.md:53` and `docs/PHASE_14_INTEGRATION_VERIFICATION.md:157`. | **Fixed in commit `53cd7d2`** — literal replaced with `<synthetic 24-char test value>`. Worktree scan clean. |
 | SEC-3 | Medium (deployment) | Dashboard is HTTP by default. Session cookie is `Secure` only behind TLS. Public exposure without a TLS reverse proxy would expose tokens. | Documented residual risk; deploy only behind HTTPS reverse proxy or `--tls-cert/--tls-key`. |
 | SEC-4 | Info | No live security scanners (bandit, semgrep, pip-audit) installed locally. `detect-secrets` is installed but not part of the project. | Not installed; no third-party Python/npm runtime dependencies exist (stdlib only + no npm packages), so dependency risk is minimal. |
-| SEC-5 | Info | CodeQL workflow runs on `main` only via GitHub; results not available locally. | Cannot run CodeQL locally; rely on GitHub CodeQL after push. |
+| SEC-5 | Info | CodeQL workflow runs on `main` via GitHub. | Ran after PR #21: all CodeQL analyze jobs on the PR passed; `CodeQL Advanced` on `main` at `e0150c2` completed `success`. CodeQL cannot run locally. |
 
 ## 4. Protections verified in code and tests
 
@@ -44,6 +44,6 @@ Branch: `phase15/software-completion` (HEAD `7c7836e` + working-tree changes)
 
 ## 5. Remaining security prerequisites
 
-- Run GitHub CodeQL after pushing the branch and resolve actionable alerts.
+- GitHub CodeQL passed on PR #21 and on `main` at `e0150c2`; resolve any actionable alerts from future runs.
 - Run the server only behind HTTPS in any real deployment; keep `.env` local and out of Git.
 - Rotate any real credential that was ever pasted outside `.env`.

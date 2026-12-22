@@ -1,7 +1,7 @@
 # VYRON-X — Final End-to-End Acceptance Report
 
 Date: 2026-12-22
-Branch: `phase15/software-completion` (HEAD `7c7836e` + working-tree changes)
+Tested state: `phase15/software-completion` HEAD `7c7836e` + working-tree changes. Integrated as commit `53cd7d2` on `phase18/completion-hardening`, merged into `main` by PR #21 at merge commit `e0150c2` (2026-12-22T03:16:22Z). PR #21 checks and `main` CI/CodeQL runs pass.
 
 **All acceptance evidence below is software simulation or compilation. No physical device and no live external service was exercised.**
 

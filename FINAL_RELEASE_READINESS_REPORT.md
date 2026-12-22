@@ -1,7 +1,7 @@
 # VYRON-X — Final Release Readiness Report
 
 Date: 2026-12-22
-Branch: `phase15/software-completion`, HEAD `7c7836e` + working-tree changes (not committed, not pushed).
+Integrated: commit `53cd7d2` on branch `phase18/completion-hardening`, merged into `main` by PR #21 at merge commit `e0150c2` (2026-12-22T03:16:22Z). Tested state before commit: `phase15/software-completion` HEAD `7c7836e` + working-tree changes.
 
 **Decision: NOT RELEASABLE as a production or hardware-ready product.** A software prototype package can be prepared privately; physical, live-service and validated-AI gates are open.
 
@@ -30,7 +30,7 @@ Branch: `phase15/software-completion`, HEAD `7c7836e` + working-tree changes (no
 | Browser smoke | `cd platform && node tools/e2e_browser_smoke.mjs` | PASS (28 buttons) |
 | ESP-IDF app build | `idf.py build` | NOT RUN (ENV-1) |
 
-CI workflow `.github/workflows/ci.yml` mirrors these checks (Python 3.11, Arduino matrix, host tests, HTTP and browser smoke) and runs on `main`. `codeql.yml` runs CodeQL on `main`. Neither workflow was executed from this local pass; pushing the branch is required for CI evidence and is not done without authorization.
+CI workflow `.github/workflows/ci.yml` mirrors these checks (Python 3.11, Arduino matrix, host tests, HTTP and browser smoke) and runs on `main`. `codeql.yml` runs CodeQL on `main`. After the PR #21 merge, both ran on `main` at merge commit `e0150c2`: `VYRON-X CI` and `CodeQL Advanced` completed `success` (2026-12-22). The PR #21 checks also passed.
 
 Generated Arduino build artifacts were not committed; they are reproducible with the commands above. No binary release artifacts or checksums were produced in this pass.
 
@@ -64,7 +64,7 @@ The existing `LICENSE` was preserved byte-for-byte. Release documentation must s
 | 10 | Physical hardware acceptance | BLOCKED (HW-1..HW-8) |
 | 11 | Live service acceptance | BLOCKED (SVC-1..SVC-5) |
 | 12 | AI model and evaluation evidence | BLOCKED (AI-1..AI-3) |
-| 13 | GitHub CI + CodeQL run on branch | PENDING (not pushed) |
+| 13 | GitHub CI + CodeQL on PR #21 and `main` | PASS (PR #21 checks pass; `VYRON-X CI` and `CodeQL Advanced` success on `main` at `e0150c2`) |
 | 14 | Security scanners (bandit/semgrep/pip-audit) | NOT RUN (ENV-2) |
 
 ## 5. Known limitations to disclose in any release notes
@@ -80,4 +80,4 @@ The existing `LICENSE` was preserved byte-for-byte. Release documentation must s
 
 ## 6. Release recommendation
 
-Do not publish or tag a release. Keep the work local until: physical safety acceptance (HW-1..HW-8), ESP-IDF build (ENV-1), live service tests (SVC-1..SVC-5), AI validation (AI-1..AI-3), and CI/CodeQL on the pushed branch are complete.
+Do not publish or tag a release. The software is merged to `main` (PR #21) and CI/CodeQL pass, but release stays blocked until: physical safety acceptance (HW-1..HW-8), ESP-IDF build (ENV-1), live service tests (SVC-1..SVC-5), and AI validation (AI-1..AI-3) are complete.
