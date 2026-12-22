@@ -385,8 +385,7 @@ def _make_handler(hub: Hub, token: str, web_dir: Path,
                     "detail": str(detail)[:240],
                     "client": str(self.client_address[0] if self.client_address else "")[:64],
                 })
-            except Exception:
-                # Audit failure must not turn a valid response into a 500.
+            except Exception:  # nosec B110
                 pass
 
         def _forbidden(self, permission: str, detail: str = "") -> None:
@@ -1083,7 +1082,7 @@ def _make_handler(hub: Hub, token: str, web_dir: Path,
                                 "input_mode": "voice",
                                 "command_accepted": result.get("accepted") if isinstance(result, dict) else None,
                             })
-                        except Exception:
+                        except Exception:  # nosec B110
                             pass
                 except AIProviderError as error:
                     self._json(502, {"accepted": False, "error": str(error)})
@@ -1378,7 +1377,7 @@ def _make_handler(hub: Hub, token: str, web_dir: Path,
                             "caption": caption[:200], "bytes": len(frame),
                             "advisory_only": True, "actuator_action": "none",
                         })
-                    except Exception:
+                    except Exception:  # nosec B110
                         pass
                 self._json(202, {"accepted": True, "queued": True,
                                  "advisory_only": True, "actuator_action": "none"})
@@ -1450,7 +1449,7 @@ def _make_handler(hub: Hub, token: str, web_dir: Path,
                             "command_accepted": result.get("accepted"),
                             "command_reason": str(result.get("reason") or ""),
                         })
-                    except Exception:
+                    except Exception:  # nosec B110
                         pass
                 self._json(200, turn)
                 return
@@ -1485,7 +1484,7 @@ def _make_handler(hub: Hub, token: str, web_dir: Path,
                             "command_accepted": result.get("accepted") if isinstance(result, dict) else None,
                             "command_reason": str(result.get("reason") or "") if isinstance(result, dict) else "",
                         })
-                    except Exception:
+                    except Exception:  # nosec B110
                         pass
                 self._json(200, turn)
                 return

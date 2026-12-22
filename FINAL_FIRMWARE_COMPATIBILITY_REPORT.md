@@ -14,7 +14,7 @@ Scope: Arduino sketch `VYRON_X_Fire_Fighting_Car/`, board adapters, HAL, ESP-IDF
 | Installed libraries | `Servo 1.3.0` |
 | Connected boards | `No boards found.` |
 | Host compiler | `g++ (MinGW-W64 x86_64-ucrt-posix-seh) 16.2.0` |
-| ESP-IDF | **Not installed** — `idf.py` not on PATH, `IDF_PATH` unset, no `C:/Espressif*` directory |
+| ESP-IDF | Not installed at audit start. Installed during this pass: ESP-IDF v5.5.1 at `C:/Espressif/esp-idf` with an ESP-IDF Python 3.12 environment (outside the repo) |
 
 No core, library or CLI was installed or upgraded in this pass.
 
@@ -57,22 +57,25 @@ Covers: state machine, event log, flame/gas sensor validation, suppression contr
   - `main/Kconfig.projbuild` and `sdkconfig.defaults` present with target ESP32-S3 and no default secrets or pins.
   - `mcp_contract.json` is parity-tested against the Python MCP server.
 - Host-side core tests: `bash firmware/esp-idf/host_tests/run_tests.sh` → **312 checks, 0 failures**.
-- **Application build (`idf.py build`): NOT RUN / NOT VERIFIED.** Blocker ENV-1.
+- **Application build (`idf.py build`): PASS — exit 0 with ESP-IDF v5.5.1.** See the closure record below.
 
-### Required prerequisites to close ENV-1
+### ENV-1 closure (2026-12-22)
 
-1. Install ESP-IDF 5.x (with the ESP-IDF Tools installer or `git clone -b v5.x` + `install.ps1`/`export.ps1`).
-2. Export the environment so `idf.py` and `IDF_PATH` are set.
-3. Run:
-   ```bash
-   cd firmware/esp-idf
-   idf.py set-target esp32s3
-   idf.py menuconfig   # set real pins, Wi-Fi, device token, TLS cert/key
-   idf.py build
-   ```
-4. Record build exit code and binary size, then flash and run hardware tests HW-7.
+Installed ESP-IDF v5.5.1 at `C:\Espressif\esp-idf` (outside the repo) with an ESP-IDF Python 3.12 environment. Fixed compile errors in `vyron_esp`:
 
-No pin numbers, tokens or certificates are pre-filled.
+- `i2s_audio_device.cc`: cast `i2s_port` to `i2s_port_t`; use `i2s_del_channel()` (ESP-IDF 5.x API).
+- `serial_bridge_sink.hpp` / `.cc`: qualify `vyron::mcp::SinkResult`.
+- `https_mcp_server.cc`: set `config.port_secure` (the `port` field no longer exists).
+
+| Command | Result |
+|---|---|
+| `idf.py --version` | `ESP-IDF v5.5.1` |
+| `idf.py set-target esp32s3` | exit 0 |
+| `idf.py build` | **exit 0** (`Project build complete`) |
+| App image | `vyron_x_voice_mcp.bin` 607,872 bytes (0x94680); 42% of the 0x100000 app partition free |
+| Bootloader image | `bootloader.bin` 21,056 bytes (0x5240); 36% free |
+
+Generated `sdkconfig` and `build/` artifacts were not committed. Flashing, I2S audio, Wi-Fi and the HTTPS MCP endpoint on a real board remain NOT verified (HW-7). No pin numbers, tokens or certificates are pre-filled.
 
 ## 6. Hardware compatibility matrix (software vs physical)
 
@@ -84,8 +87,8 @@ No pin numbers, tokens or certificates are pre-filled.
 | Arduino GIGA R1 WiFi | PASS | Shared logic passes | NOT DONE | NOT DONE |
 | ESP32 | PASS | Shared logic passes | NOT DONE | NOT DONE |
 | ESP32-S3 | PASS | Shared logic passes | NOT DONE | NOT DONE |
-| ESP32-S3 (ESP-IDF voice/MCP app) | NOT RUN | 312 checks pass | NOT DONE | NOT DONE |
+| ESP32-S3 (ESP-IDF voice/MCP app) | PASS (ESP-IDF v5.5.1) | 312 checks pass | NOT DONE | NOT DONE |
 
 ## 7. Honest conclusion
 
-Firmware source is compile-verified for all six Arduino targets and its hardware-independent logic is host-tested. Physical hardware compatibility, the ESP-IDF application build and all physical safety tests remain open.
+Firmware source is compile-verified for all six Arduino targets and builds for esp32s3 with ESP-IDF v5.5.1. Hardware-independent logic is host-tested. Physical hardware compatibility, flashing/audio on a real board and all physical safety tests remain open.

@@ -18,7 +18,7 @@ Tested state: `phase15/software-completion` HEAD `7c7836e` + working-tree change
 | Dashboard browser E2E smoke | `cd platform && node tools/e2e_browser_smoke.mjs` | `E2E_BROWSER_OK`: 28 buttons checked, desktop/tablet/mobile layouts, reduced motion, live telemetry, command feedback, dead-button check |
 | Python syntax/import check | `python -m compileall -q vyron tools tests` + import all 23 modules | PASS |
 | Arduino compile matrix | `arduino-cli compile --fqbn <FQBN> VYRON_X_Fire_Fighting_Car` | See `FINAL_FIRMWARE_COMPATIBILITY_REPORT.md` |
-| ESP-IDF application build | `idf.py build` | **NOT RUN** — `idf.py` not installed, `IDF_PATH` unset |
+| ESP-IDF application build | `idf.py set-target esp32s3 && idf.py build` | **PASS** — ESP-IDF v5.5.1, exit 0; app image 607,872 B (42% partition free) |
 
 ## 2. Acceptance scenarios covered by automated tests (simulated)
 
@@ -44,7 +44,7 @@ Tested state: `phase15/software-completion` HEAD `7c7836e` + working-tree change
 | Live WhatsApp delivery | Meta Cloud API credentials |
 | Live Supabase sync/restore/media | Project URL + secret key |
 | Live AI providers / STT | OpenAI and/or Google AI keys |
-| ESP-IDF app build and flash | ESP-IDF 5.x toolchain and ESP32-S3 board |
+| ESP-IDF app flash and on-board audio | ESP32-S3 board (the app builds with ESP-IDF v5.5.1) |
 | SIM800L audio emergency calls | Verified modem audio path (feature disabled) |
 
 ## 4. Honest conclusion

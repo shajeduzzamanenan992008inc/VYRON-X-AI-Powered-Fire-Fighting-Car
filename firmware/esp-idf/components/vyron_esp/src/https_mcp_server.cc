@@ -204,7 +204,7 @@ bool HttpsMcpServer::start(vyron::mcp::McpBridge* bridge, const std::string& cer
   }
   g_bridge = bridge;
   httpd_ssl_config_t config = HTTPD_SSL_CONFIG_DEFAULT();
-  config.port = port;
+  config.port_secure = port;
   config.servercert = reinterpret_cast<const uint8_t*>(cert_pem.data());
   config.servercert_len = cert_pem.size() + 1;
   config.prvtkey_pem = reinterpret_cast<const uint8_t*>(key_pem.data());

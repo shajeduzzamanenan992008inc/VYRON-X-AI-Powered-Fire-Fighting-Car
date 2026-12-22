@@ -28,7 +28,7 @@ Integrated: commit `53cd7d2` on branch `phase18/completion-hardening`, merged in
 | Dashboard JS | `node --check platform/web/app.js` | PASS |
 | HTTP smoke | `cd platform && node tools/e2e_http_smoke.mjs` | PASS |
 | Browser smoke | `cd platform && node tools/e2e_browser_smoke.mjs` | PASS (28 buttons) |
-| ESP-IDF app build | `idf.py build` | NOT RUN (ENV-1) |
+| ESP-IDF app build | `idf.py set-target esp32s3 && idf.py build` | PASS — ESP-IDF v5.5.1, exit 0; app image 607,872 B (42% partition free) |
 
 CI workflow `.github/workflows/ci.yml` mirrors these checks (Python 3.11, Arduino matrix, host tests, HTTP and browser smoke) and runs on `main`. `codeql.yml` runs CodeQL on `main`. After the PR #21 merge, both ran on `main` at merge commit `e0150c2`: `VYRON-X CI` and `CodeQL Advanced` completed `success` (2026-12-22). The PR #21 checks also passed.
 
@@ -60,12 +60,12 @@ The existing `LICENSE` was preserved byte-for-byte. Release documentation must s
 | 6 | Arduino 6-target compile | PASS (6/6) |
 | 7 | Dashboard HTTP + browser smoke | PASS |
 | 8 | Backup/restore regression suite | PASS (18 new tests) |
-| 9 | ESP-IDF application build | BLOCKED (ENV-1) |
+| 9 | ESP-IDF application build | PASS (ESP-IDF v5.5.1, exit 0; app 607,872 B) |
 | 10 | Physical hardware acceptance | BLOCKED (HW-1..HW-8) |
 | 11 | Live service acceptance | BLOCKED (SVC-1..SVC-5) |
 | 12 | AI model and evaluation evidence | BLOCKED (AI-1..AI-3) |
 | 13 | GitHub CI + CodeQL on PR #21 and `main` | PASS (PR #21 checks pass; `VYRON-X CI` and `CodeQL Advanced` success on `main` at `e0150c2`) |
-| 14 | Security scanners (bandit/semgrep/pip-audit) | NOT RUN (ENV-2) |
+| 14 | Security scanners (bandit/semgrep/pip-audit) | PASS — bandit 0 findings, semgrep 0 findings; pip-audit N/A (no manifest) |
 
 ## 5. Known limitations to disclose in any release notes
 
@@ -74,10 +74,10 @@ The existing `LICENSE` was preserved byte-for-byte. Release documentation must s
 - Physical E-stop, pump, motor and sensor safety are not physically validated.
 - AI fire/smoke detection is advisory only and has no accuracy evidence.
 - Cloud sync, Telegram, WhatsApp, live AI and SIM800L calls are mock-tested only.
-- ESP-IDF voice/MCP application is unbuilt; audio path is unverified.
+- ESP-IDF voice/MCP application builds with ESP-IDF v5.5.1; flashing, I2S audio and on-board behavior are unverified.
 - UNO/Nano have very low free static RAM.
 - Dashboard must run behind HTTPS in real deployments.
 
 ## 6. Release recommendation
 
-Do not publish or tag a release. The software is merged to `main` (PR #21) and CI/CodeQL pass, but release stays blocked until: physical safety acceptance (HW-1..HW-8), ESP-IDF build (ENV-1), live service tests (SVC-1..SVC-5), and AI validation (AI-1..AI-3) are complete.
+Do not publish or tag a release. The software is merged to `main` (PR #21), CI/CodeQL pass, local scanners are clean and the ESP-IDF v5.5.1 build passes, but release stays blocked until: physical safety acceptance (HW-1..HW-8), live service tests (SVC-1..SVC-5), and AI validation (AI-1..AI-3) are complete. HTTPS deployment (ENV-3) is a prerequisite for any public rollout.

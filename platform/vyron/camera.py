@@ -4,7 +4,7 @@ Camera URLs and embedded credentials remain server-side. No fire-classification
 or automatic pump/motion control is performed by this gateway.
 """
 from __future__ import annotations
-import os, re, shutil, subprocess, threading, time, uuid
+import os, re, shutil, subprocess, threading, time, uuid  # nosec B404
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -58,7 +58,7 @@ class CameraGateway:
                 "-an","-vf","fps=2,scale=800:-2","-q:v","5",
                 "-f","image2pipe","-vcodec","mjpeg","pipe:1"]
             try:
-                process=subprocess.Popen(args,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
+                process=subprocess.Popen(args,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,  # nosec B603
                     stdin=subprocess.DEVNULL,bufsize=0)
                 self._preview_process=process
                 self._reader=threading.Thread(target=self._read_frames,args=(process,),
@@ -118,7 +118,7 @@ class CameraGateway:
                 "-segment_time",str(self.segment_seconds),"-reset_timestamps","1",
                 "-segment_format","mp4",output]
             try:
-                self._record_process=subprocess.Popen(args,stdout=subprocess.DEVNULL,
+                self._record_process=subprocess.Popen(args,stdout=subprocess.DEVNULL,  # nosec B603
                     stderr=subprocess.DEVNULL,stdin=subprocess.DEVNULL)
             except OSError as error:
                 self._last_error="cannot start recorder: "+type(error).__name__

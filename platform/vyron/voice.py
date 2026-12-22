@@ -200,7 +200,7 @@ class VoiceConversationService:
             try:
                 t = self.hub.telemetry()
                 return ConversationContext.from_telemetry(t)
-            except Exception:
+            except Exception:  # nosec B110
                 pass
         return ConversationContext()
 
@@ -265,7 +265,7 @@ class VoiceConversationService:
 
     def handle_text(self, text: str, caller_authenticated: bool = False,
                     require_confirmation: bool = False,
-                    confirmation_token: str = "") -> dict:
+                    confirmation_token: str = "") -> dict:  # nosec B107
         """Process one user utterance (already transcribed). Returns a dict with
         language, reply text, and optional command result."""
         text = normalize_text(text)

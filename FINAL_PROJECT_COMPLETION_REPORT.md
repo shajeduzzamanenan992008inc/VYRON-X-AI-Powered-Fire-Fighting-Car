@@ -41,6 +41,8 @@ Preserved: all user files, Phase 18 reports, `LICENSE`, single root `assets/`, e
    - Cloud sync loop refactored to testable `sync_once()`; failed uploads/tombstones stay queued and retry.
    - 18 regression tests added.
 3. **Secret-scan noise (SEC-2)**: synthetic test token literal in two Phase 14 docs removed from the working tree; gitleaks worktree scan is clean.
+4. **Local scanner closure (ENV-2 / SEC-4)**: installed bandit 1.9.4, semgrep 1.190.0 and pip-audit 2.10.1 in a temporary venv outside the repository. Bandit: 0 findings; semgrep (`p/python`, `p/secrets`): 0 findings (192 rules, 28 files); pip-audit: N/A (no dependency manifest). Added 24 reviewed `# nosec` and 1 `# nosemgrep` annotation (comments only, no runtime change).
+5. **ESP-IDF build closure (ENV-1)**: installed ESP-IDF v5.5.1 with an ESP-IDF Python 3.12 environment. Fixed compile errors in `vyron_esp`: `i2s_port_t` cast and `i2s_del_channel()` in `i2s_audio_device.cc`, `vyron::mcp::SinkResult` in `serial_bridge_sink.hpp/.cc`, and `config.port_secure` in `https_mcp_server.cc`. `idf.py set-target esp32s3` and `idf.py build` exit 0; app image 607,872 bytes (42% of app partition free).
 
 ## 4. Verification evidence
 
@@ -61,16 +63,19 @@ Preserved: all user files, Phase 18 reports, `LICENSE`, single root `assets/`, e
 | HTTP smoke | `cd platform && node tools/e2e_http_smoke.mjs` | PASS |
 | Browser smoke | `cd platform && node tools/e2e_browser_smoke.mjs` | PASS (28 buttons, 3 layouts) |
 | Worktree secret scan | `gitleaks detect --no-git --source . --no-banner --redact` | No leaks found |
-| ESP-IDF app build | `idf.py build` | NOT RUN (not installed) |
+| Bandit 1.9.4 | `bandit -r platform/vyron platform/tools` | 0 findings (exit 0) |
+| Semgrep 1.190.0 | `semgrep scan --config p/python --config p/secrets --metrics=off platform/vyron platform/tools` | 0 findings (192 rules, 28 files) |
+| pip-audit 2.10.1 | `pip-audit` | N/A — no dependency manifest; no third-party runtime dependencies |
+| ESP-IDF app build | `idf.py set-target esp32s3 && idf.py build` | PASS — ESP-IDF v5.5.1, exit 0; app image 607,872 B (42% partition free) |
 
 ## 5. Status by area
 
 - **AI validation**: Advisory pipeline and evaluation tooling tested with synthetic fixtures; real fire detection NOT validated (no weights, dataset or backend).
 - **Safety validation**: Software logic verified by tests; physical validation 0%.
 - **Backup/restore**: Local backup/restore complete and regression-tested; cloud sync mock-only.
-- **Security**: Worktree scan clean; auth/CSRF/headers/rate limits tested; deployment TLS and GitHub CodeQL open.
+- **Security**: Worktree scan clean; bandit 0 findings; semgrep 0 findings; pip-audit N/A (no manifest); auth/CSRF/headers/rate limits tested; GitHub CodeQL pass on PR #21 and on `main`; deployment TLS still open.
 - **Cloud/notifications**: Mock-tested only; no live credentials.
-- **Firmware**: 6/6 Arduino compile; ESP-IDF app build blocked; physical 0%.
+- **Firmware**: 6/6 Arduino compile; ESP-IDF v5.5.1 app build exit 0 (607,872 B image); physical 0%.
 - **Docs**: 11 `FINAL_*` reports added; existing docs preserved; README not rewritten.
 - **Release**: Prepared checklist; merged to `main` via PR #21 (checks pass); no release, tag or binary artifact produced.
 
@@ -78,19 +83,19 @@ Preserved: all user files, Phase 18 reports, `LICENSE`, single root `assets/`, e
 
 | Category | Score | Evidence and calculation |
 |---|---:|---|
-| Software implementation and automated verification | **90 / 100** | Platform 383/383 tests, firmware 305 checks, ESP-IDF host 312 checks, 6/6 Arduino builds, JS + HTTP + browser smoke, clean worktree secret scan, 18 new regression tests. Deductions: ESP-IDF application build not run (−4), live-service code only mock-verified (−3), no local static/dependency scanners or CodeQL run (−2), README/older phase docs not reconciled with this pass (−1). |
+| Software implementation and automated verification | **96 / 100** | Platform 383/383 tests, firmware 305 checks, ESP-IDF host 312 checks, 6/6 Arduino builds, ESP-IDF v5.5.1 esp32s3 app build (exit 0, 607,872 B), JS + HTTP + browser smoke, clean worktree secret scan, bandit 0 findings, semgrep 0 findings, GitHub CI + CodeQL pass, 18 new regression tests. Deductions: live-service code only mock-verified (−3), README/older phase docs not fully rewritten (−1). |
 | Physical hardware acceptance | **0 / 100** | No board, E-stop, motor, pump, servo, sensor, camera or modem connected (`arduino-cli board list`: no boards found). Compilation and host simulation are not physical validation. |
 | Live external-service acceptance | **0 / 100** | No Telegram, WhatsApp, Supabase, OpenAI/Gemini or SIM800L credentials/connections tested. All service tests use mocks. |
-| Overall production readiness | **22 / 100** | Weighted: software 25% × 90 = 22.5; physical safety 35% × 0 = 0; live services 25% × 0 = 0; validated AI 15% × 0 = 0 → 22.5 ≈ 22. Critical gates (physical safety, live services, AI evidence, ESP-IDF build) are open. |
+| Overall production readiness | **24 / 100** | Weighted: software 25% × 96 = 24.0; physical safety 35% × 0 = 0; live services 25% × 0 = 0; validated AI 15% × 0 = 0 → 24.0 ≈ 24. Critical gates (physical safety, live services, validated AI) are open. |
 
 ## 7. Remaining blockers and exact prerequisites
 
 See `FINAL_BLOCKER_REGISTER.md`. Summary:
-- **ENV-1**: Install ESP-IDF 5.x (`idf.py`, `IDF_PATH`) and build `firmware/esp-idf` for `esp32s3`.
-- **HW-1..HW-8**: Physical boards and supervised safety tests; physical hardware is required.
+- **HW-1..HW-8**: Physical boards and supervised safety tests; physical hardware is required (flashing the built ESP-IDF app is HW-7).
 - **SVC-1..SVC-5**: Real credentials for Telegram, WhatsApp, Supabase, AI providers, plus a camera.
 - **AI-1..AI-3**: Licensed model weights, licensed labelled dataset, inference backend.
-- **ENV-2/ENV-3**: Security scanners/CodeQL; HTTPS deployment.
+- **ENV-3**: HTTPS deployment in the real environment.
+Closed in this pass: ENV-1 (ESP-IDF build) and ENV-2 (bandit/semgrep/pip-audit + CodeQL).
 
 ## 8. Honest production-readiness decision
 

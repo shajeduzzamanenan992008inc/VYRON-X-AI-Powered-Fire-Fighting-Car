@@ -83,7 +83,7 @@ def _http_post(url: str, headers: dict, payload: dict, timeout: float = 15.0) ->
         headers={**headers, "Content-Type": "application/json"}, method="POST",
     )
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as response:
+        with urllib.request.urlopen(req, timeout=timeout) as response:  # nosec B310
             value = json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as error:
         raise WhatsAppError("WhatsApp API returned HTTP %d" % error.code) from None

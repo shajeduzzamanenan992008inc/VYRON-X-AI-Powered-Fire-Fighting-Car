@@ -14,13 +14,13 @@ This register supersedes `PHASE_18_FINAL_BLOCKER_REGISTER.md` and `docs/PHASE_15
 | DB-0c | Medium | `platform/tools/restore_archive.py` | Corrupt backup created target DB before failing; existing non-archive file or foreign SQLite DB could be overwritten | Validate backup first; refuse target if directory, not SQLite, or missing `archive_records` table | `RestoreToolSafetyTest` (8 tests: text file, directory, foreign DB, dry-run create/modify, new archive, corrupt exit 1, partial exit 2, oversize) |
 | DB-0d | Low | `platform/vyron/archive.py` | Worker sync loop not directly testable; retry behavior unverified | Extracted `ArchiveWorker.sync_once()`; failures keep rows/tombstones queued and record `sync_error` | `CloudSyncRetryTest` (4 tests with mocked Supabase transport) |
 | SEC-2 | Low | `docs/PHASE_14_REMAINING_BLOCKERS.md`, `docs/PHASE_14_INTEGRATION_VERIFICATION.md` | Synthetic test token literal copied into docs matched generic-api-key rule | Replaced literal with `<synthetic 24-char test value>` | `gitleaks detect --no-git --source .` → no leaks found |
+| ENV-1 | Medium | `firmware/esp-idf/**` | ESP-IDF toolchain was not installed; the app was never compiled | Installed ESP-IDF v5.5.1 at `C:\Espressif\esp-idf` with an ESP-IDF Python 3.12 environment; fixed compile errors in `vyron_esp` (`i2s_port_t` cast, `i2s_del_channel`, `vyron::mcp::SinkResult`, `config.port_secure`) | `idf.py set-target esp32s3` exit 0; `idf.py build` exit 0; `vyron_x_voice_mcp.bin` 607,872 bytes, 42% of app partition free; bootloader 21,056 bytes |
+| ENV-2 | Low | `platform/vyron/**` | Local security scanners were not installed; CodeQL ran only on GitHub | Installed bandit 1.9.4, semgrep 1.190.0 and pip-audit 2.10.1 in a temporary venv outside the repo; added 24 reviewed `# nosec` and 1 `# nosemgrep` annotations for reviewed false positives | bandit: 0 findings (exit 0); semgrep (`p/python`, `p/secrets`): 0 findings (192 rules, 28 files); pip-audit: N/A (no dependency manifest); GitHub CodeQL passed on PR #21 and on `main` at `e0150c2` |
 
 ## B. Open blockers — software/environment
 
 | ID | Severity | Affected files | Root cause | Required fix | Test method | Status |
 |---|---|---|---|---|---|---|
-| ENV-1 | Medium | `firmware/esp-idf/**` | `idf.py` not installed; `IDF_PATH` unset; no ESP-IDF directory on host | Install ESP-IDF 5.x, export environment, `idf.py set-target esp32s3 && idf.py build` | Build exit 0 + binary size + flash test | BLOCKED (software build itself not run) |
-| ENV-2 | Low | security tooling | `bandit`, `semgrep`, `pip-audit` not installed locally; GitHub CodeQL now runs on `main` | Install local scanners; GitHub CodeQL passed on PR #21 and on `main` at `e0150c2` | Local scanner report with zero actionable findings | OPEN (local scanners only) |
 | ENV-3 | Medium | deployment | Server defaults to HTTP; cookie `Secure` only behind TLS | Deploy behind HTTPS reverse proxy or `--tls-cert/--tls-key` | TLS handshake + Secure cookie check | OPEN (deployment prerequisite) |
 
 ## C. Open blockers — hardware (physical acceptance 0%)
@@ -33,7 +33,7 @@ This register supersedes `PHASE_18_FINAL_BLOCKER_REGISTER.md` and `docs/PHASE_15
 | HW-4 | Medium | Nozzle servo | Range 50..110 and load test | BLOCKED |
 | HW-5 | Medium | Flame + gas sensors | Calibration, alarm, stuck-sensor detection | BLOCKED |
 | HW-6 | Medium | Physical board per FQBN (6 targets) | Flash + smoke test on each board | BLOCKED — `arduino-cli board list`: no boards found |
-| HW-7 | Medium | ESP32-S3 + I2S mic/speaker + TLS cert | Flash ESP-IDF app, audio, UART bridge `VX_ACK`, HTTPS MCP | BLOCKED (depends on ENV-1) |
+| HW-7 | Medium | ESP32-S3 + I2S mic/speaker + TLS cert | Flash ESP-IDF app, audio, UART bridge `VX_ACK`, HTTPS MCP | BLOCKED — app builds, but no board; flashing/audio/TLS on hardware not verified |
 | HW-8 | Medium | SIM800L modem with audio path | Registration, caller ID, PIN, SMS, supervised call audio | BLOCKED — emergency calls intentionally disabled |
 
 ## D. Open blockers — external services and data

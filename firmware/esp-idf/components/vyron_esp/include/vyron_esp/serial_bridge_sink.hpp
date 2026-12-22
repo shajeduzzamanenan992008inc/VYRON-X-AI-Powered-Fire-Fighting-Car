@@ -22,8 +22,8 @@ namespace vyron::esp {
 class SerialBridgeSink : public vyron::mcp::CommandSink, public vyron::mcp::TelemetrySource {
  public:
   bool begin(int tx_gpio, int rx_gpio, uint32_t baud = 115200);
-  SinkResult apply(const vyron::CommandRequest& command,
-                   const std::string& command_id) override;
+  vyron::mcp::SinkResult apply(const vyron::CommandRequest& command,
+                               const std::string& command_id) override;
   vyron::TelemetrySnapshot telemetry() const override;
   void poll();
   void end();
