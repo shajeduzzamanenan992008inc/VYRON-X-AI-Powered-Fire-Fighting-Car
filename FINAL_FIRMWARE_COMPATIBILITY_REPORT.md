@@ -1,6 +1,6 @@
 # VYRON-X — Final Firmware Compatibility Report
 
-Date: 2026-12-22
+Date: 2026-12-22. Integration: committed as `53cd7d2` on branch `phase18/completion-hardening`, merged into `main` by PR #21 at merge commit `e0150c2` (2026-12-22T03:16:22Z); PR #21 checks and `main` CI/CodeQL runs pass.
 Scope: Arduino sketch `VYRON_X_Fire_Fighting_Car/`, board adapters, HAL, ESP-IDF application `firmware/esp-idf/`.
 
 ## 1. Build environment detected (existing installation reused)

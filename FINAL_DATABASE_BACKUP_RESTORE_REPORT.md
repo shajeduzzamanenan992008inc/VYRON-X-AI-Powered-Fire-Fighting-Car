@@ -1,6 +1,6 @@
 # VYRON-X — Final Database, Backup and Restore Report
 
-Date: 2026-12-22
+Date: 2026-12-22. Integration: committed as `53cd7d2` on branch `phase18/completion-hardening`, merged into `main` by PR #21 at merge commit `e0150c2` (2026-12-22T03:16:22Z); PR #21 checks and `main` CI/CodeQL runs pass.
 Scope: `platform/vyron/archive.py`, `platform/tools/restore_archive.py`, `platform/vyron/media_sync.py`, `platform/vyron/settings.py`, `platform/tests/test_backup_restore.py`, `platform/tests/test_archive.py`.
 
 ## 1. Data model

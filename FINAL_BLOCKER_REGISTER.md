@@ -1,7 +1,7 @@
 # VYRON-X — Final Blocker Register
 
 Date: 2026-12-22
-Branch: `phase15/software-completion`, HEAD `7c7836e` + working-tree changes.
+Integrated: commit `53cd7d2` on branch `phase18/completion-hardening`, merged into `main` by PR #21 at merge commit `e0150c2` (2026-12-22T03:16:22Z). Tested state: `phase15/software-completion` HEAD `7c7836e` + working-tree changes.
 This register supersedes `PHASE_18_FINAL_BLOCKER_REGISTER.md` and `docs/PHASE_15_REMAINING_BLOCKERS.md` (both preserved).
 
 ## A. Closed in this pass (software)
@@ -20,7 +20,7 @@ This register supersedes `PHASE_18_FINAL_BLOCKER_REGISTER.md` and `docs/PHASE_15
 | ID | Severity | Affected files | Root cause | Required fix | Test method | Status |
 |---|---|---|---|---|---|---|
 | ENV-1 | Medium | `firmware/esp-idf/**` | `idf.py` not installed; `IDF_PATH` unset; no ESP-IDF directory on host | Install ESP-IDF 5.x, export environment, `idf.py set-target esp32s3 && idf.py build` | Build exit 0 + binary size + flash test | BLOCKED (software build itself not run) |
-| ENV-2 | Low | security tooling | `bandit`, `semgrep`, `pip-audit` not installed; CodeQL only runs on GitHub | Install scanners or push branch and review GitHub CodeQL results | Scanner report with zero actionable findings | OPEN |
+| ENV-2 | Low | security tooling | `bandit`, `semgrep`, `pip-audit` not installed locally; GitHub CodeQL now runs on `main` | Install local scanners; GitHub CodeQL passed on PR #21 and on `main` at `e0150c2` | Local scanner report with zero actionable findings | OPEN (local scanners only) |
 | ENV-3 | Medium | deployment | Server defaults to HTTP; cookie `Secure` only behind TLS | Deploy behind HTTPS reverse proxy or `--tls-cert/--tls-key` | TLS handshake + Secure cookie check | OPEN (deployment prerequisite) |
 
 ## C. Open blockers — hardware (physical acceptance 0%)

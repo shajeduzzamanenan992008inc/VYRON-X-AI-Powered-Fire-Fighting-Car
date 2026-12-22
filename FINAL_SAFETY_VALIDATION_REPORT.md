@@ -1,6 +1,6 @@
 # VYRON-X — Final Safety Validation Report
 
-Date: 2026-12-22
+Date: 2026-12-22. Integration: committed as `53cd7d2` on branch `phase18/completion-hardening`, merged into `main` by PR #21 at merge commit `e0150c2` (2026-12-22T03:16:22Z); PR #21 checks and `main` CI/CodeQL runs pass.
 Scope: firmware `SafetyManager`, `CommandGate`, `SuppressionController`; platform `SafetyGate`, `Hub`; ESP-IDF `vyron_core/safety.cpp`.
 
 **This report separates software simulation from physical validation. No physical safety test was performed — no board, E-stop switch, motor, pump or sensor was connected.**
