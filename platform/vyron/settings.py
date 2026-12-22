@@ -10,7 +10,7 @@ import hashlib
 import os
 import re
 import shlex
-import subprocess
+import subprocess  # nosec B404
 import tempfile
 import threading
 from pathlib import Path
@@ -66,7 +66,9 @@ def _secure_temporary_file(path: str, fd: int) -> None:
     domain = os.environ.get("USERDOMAIN", "")
     account = domain + "\\" + username if domain else username
     try:
-        result = subprocess.run(
+        # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args
+        # Fixed argument list with shell=False; account is the local OS user, not network input.
+        result = subprocess.run(  # nosec B603 B607
             ["icacls", path, "/inheritance:r", "/grant:r", account + ":(F)"],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,

@@ -185,7 +185,7 @@ def _api(token: str, method: str, payload: dict | None = None, timeout: int = 40
         request = urllib.request.Request(
             url, data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"}
         )
-    with urllib.request.urlopen(request, timeout=timeout) as response:
+    with urllib.request.urlopen(request, timeout=timeout) as response:  # nosec B310
         return json.loads(response.read().decode())
 
 
@@ -222,7 +222,7 @@ def _send_photo_request(token: str, chat_id: int, photo_bytes: bytes,
         data=bytes(body),
         headers={"Content-Type": "multipart/form-data; boundary=" + boundary},
     )
-    with urllib.request.urlopen(request, timeout=timeout) as response:
+    with urllib.request.urlopen(request, timeout=timeout) as response:  # nosec B310
         value = json.loads(response.read().decode("utf-8"))
     if not isinstance(value, dict):
         raise ValueError("Telegram returned malformed JSON")

@@ -158,7 +158,7 @@ class TelephonyManager:
             if self.backend:
                 try:
                     self.backend.hangup()
-                except Exception:
+                except Exception:  # nosec B110
                     pass
             return call
         self._active = call

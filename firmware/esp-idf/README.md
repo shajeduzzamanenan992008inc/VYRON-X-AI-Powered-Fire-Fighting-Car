@@ -26,9 +26,11 @@ voice/MCP board. It is isolated from the Arduino sketch in
 
 ## What is NOT verified
 
-- The ESP-IDF project has **not** been built with an ESP-IDF toolchain in the
-  Phase 12 workspace (ESP-IDF is not installed there). CI runs only the
-  host-side core tests below.
+- The ESP-IDF project was **not** built in the Phase 12 workspace (ESP-IDF was
+  not installed there). Status 2026-12-22: the application builds with ESP-IDF
+  v5.5.1 for esp32s3 (`idf.py build` exit 0, app image 607,872 bytes), but
+  flashing and on-board behavior remain unverified. CI runs only the host-side
+  core tests below.
 - Physical I2S capture/playback, DMA timing, board pin assignments, codec
   configuration, wake word, audio encode/decode and voice streaming to a
   speech/AI backend are **NOT VERIFIED** and are not claimed to work.
@@ -43,7 +45,7 @@ bash firmware/esp-idf/host_tests/run_tests.sh
 
 Expected output: `312 checks, 0 failure(s)`.
 
-## ESP-IDF build procedure (not run in Phase 12)
+## ESP-IDF build procedure (verified with ESP-IDF v5.5.1; not run in Phase 12)
 
 ```bash
 # Install ESP-IDF 5.x and export its environment first.

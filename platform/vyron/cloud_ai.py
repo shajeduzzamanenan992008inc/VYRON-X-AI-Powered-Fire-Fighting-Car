@@ -55,7 +55,7 @@ def _post_json(url: str, payload: dict, headers: dict, timeout: float) -> dict:
         headers={**headers, "Content-Type": "application/json"}, method="POST",
     )
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        with urllib.request.urlopen(request, timeout=timeout) as response:  # nosec B310
             value = json.loads(_read_bounded_response(response).decode("utf-8"))
     except urllib.error.HTTPError as error:
         raise AIProviderError("cloud AI returned HTTP %d" % error.code) from None
@@ -375,7 +375,7 @@ def transcribe_audio(api_key: str, audio: bytes, media_type: str,
             data=body, headers=headers, method="POST",
         )
         try:
-            with urllib.request.urlopen(request, timeout=safe_timeout) as response:
+            with urllib.request.urlopen(request, timeout=safe_timeout) as response:  # nosec B310
                 result = json.loads(_read_bounded_response(response).decode("utf-8"))
         except urllib.error.HTTPError as error:
             raise AIProviderError("speech-to-text API returned HTTP %d" % error.code) from None

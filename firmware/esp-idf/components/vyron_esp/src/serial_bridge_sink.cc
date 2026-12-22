@@ -152,9 +152,9 @@ bool SerialBridgeSink::waitForAck(const std::string& command_id, std::string& de
   return false;
 }
 
-SinkResult SerialBridgeSink::apply(const vyron::CommandRequest& command,
-                                   const std::string& command_id) {
-  SinkResult result;
+vyron::mcp::SinkResult SerialBridgeSink::apply(const vyron::CommandRequest& command,
+                                               const std::string& command_id) {
+  vyron::mcp::SinkResult result;
   if (!started_) {
     result.detail = "serial bridge is not started";
     return result;
@@ -212,9 +212,9 @@ void SerialBridgeSink::end() {
 namespace vyron::esp {
 
 bool SerialBridgeSink::begin(int, int, uint32_t) { return false; }
-SinkResult SerialBridgeSink::apply(const vyron::CommandRequest&,
-                                   const std::string&) {
-  return SinkResult{false, "serial bridge requires ESP-IDF", ""};
+vyron::mcp::SinkResult SerialBridgeSink::apply(const vyron::CommandRequest&,
+                                               const std::string&) {
+  return vyron::mcp::SinkResult{false, "serial bridge requires ESP-IDF", ""};
 }
 vyron::TelemetrySnapshot SerialBridgeSink::telemetry() const { return {}; }
 void SerialBridgeSink::poll() {}

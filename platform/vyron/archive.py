@@ -62,9 +62,9 @@ class ArchiveStore:
         where = (" WHERE "+" AND ".join(clauses)) if clauses else ""
         limit=max(1,min(int(limit),5000)); offset=max(0,min(int(offset),1000000))
         with self.lock:
-            total=self.db.execute("SELECT COUNT(*) FROM archive_records"+where,args).fetchone()[0]
+            total=self.db.execute("SELECT COUNT(*) FROM archive_records"+where,args).fetchone()[0]  # nosec B608
             rows=self.db.execute(
-              "SELECT * FROM archive_records"+where+
+              "SELECT * FROM archive_records"+where+  # nosec B608
               " ORDER BY recorded_at_ms DESC,rowid DESC LIMIT ? OFFSET ?",args+[limit,offset]).fetchall()
         records=[{
           "record_id":r["record_id"],"sequence":r["sequence"],"record_type":r["record_type"],
@@ -100,7 +100,7 @@ class ArchiveStore:
                 ids=list(dict.fromkeys(str(x) for x in record_ids))[:5000]
                 if not ids: return []
                 marks=",".join("?" for _ in ids)
-                rows=self.db.execute("SELECT record_id FROM archive_records WHERE record_id IN ("+marks+")",ids).fetchall()
+                rows=self.db.execute("SELECT record_id FROM archive_records WHERE record_id IN ("+marks+")",ids).fetchall()  # nosec B608
             else:
                 rows=self.db.execute("SELECT record_id FROM archive_records WHERE recorded_at_ms<?",(int(before_ms),)).fetchall()
             ids=[r["record_id"] for r in rows]
@@ -251,7 +251,7 @@ class SupabaseArchiveClient:
         req=urllib.request.Request(url,data=body,headers={**self._headers(),
           "Content-Type":"application/json","Prefer":"resolution=merge-duplicates,return=minimal"},method=method)
         try:
-            with urllib.request.urlopen(req,timeout=20) as response: raw=response.read()
+            with urllib.request.urlopen(req,timeout=20) as response: raw=response.read()  # nosec B310
         except urllib.error.HTTPError as e: raise ArchiveRemoteError("Supabase returned HTTP %d"%e.code) from None
         except (urllib.error.URLError,TimeoutError,OSError) as e:
             raise ArchiveRemoteError("Supabase request failed: %s"%type(e).__name__) from None

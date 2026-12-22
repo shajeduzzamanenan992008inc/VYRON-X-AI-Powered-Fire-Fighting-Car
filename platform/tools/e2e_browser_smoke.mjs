@@ -353,6 +353,9 @@ async function main() {
     await evaluate(`document.getElementById("estopBtn").click()`);
     await waitFor(`document.getElementById("tSafety").textContent === "E-STOP"`, "E-stop telemetry latch");
     await waitFor(`!document.getElementById("alertBanner").classList.contains("hidden")`, "alert banner shown");
+    await waitFor(
+      `(() => { const line = document.querySelector("#cmdLog .logline"); return !!line && line.textContent.includes("safety.estop") && line.textContent.includes("ACCEPTED"); })()`,
+      "E-stop command acknowledgement in log");
     const stopState = await evaluate(`(() => ({
       banner: document.getElementById("alertBanner").textContent,
       role: document.getElementById("alertBanner").getAttribute("role"),

@@ -17,7 +17,7 @@ bool I2sAudioDevice::begin(const vyron::audio::BoardAudioProfile& profile, std::
     return false;
   }
   i2s_chan_config_t mic_cfg =
-      I2S_CHANNEL_DEFAULT_CONFIG(profile.mic_i2s_port, I2S_ROLE_MASTER);
+      I2S_CHANNEL_DEFAULT_CONFIG(static_cast<i2s_port_t>(profile.mic_i2s_port), I2S_ROLE_MASTER);
   mic_cfg.dma_desc_num = profile.dma_buffer_count;
   mic_cfg.dma_frame_num = profile.dma_buffer_frames;
   i2s_chan_handle_t mic = nullptr;
@@ -36,19 +36,19 @@ bool I2sAudioDevice::begin(const vyron::audio::BoardAudioProfile& profile, std::
   mic_std.gpio_cfg.dout = I2S_GPIO_UNUSED;
   mic_std.gpio_cfg.din = static_cast<gpio_num_t>(profile.mic_sdin_pin);
   if (i2s_channel_init_std_mode(mic, &mic_std) != ESP_OK || i2s_channel_enable(mic) != ESP_OK) {
-    i2s_channel_delete(mic);
+    i2s_del_channel(mic);
     error = "could not start microphone I2S channel";
     return false;
   }
 
   i2s_chan_config_t spk_cfg =
-      I2S_CHANNEL_DEFAULT_CONFIG(profile.spk_i2s_port, I2S_ROLE_MASTER);
+      I2S_CHANNEL_DEFAULT_CONFIG(static_cast<i2s_port_t>(profile.spk_i2s_port), I2S_ROLE_MASTER);
   spk_cfg.dma_desc_num = profile.dma_buffer_count;
   spk_cfg.dma_frame_num = profile.dma_buffer_frames;
   i2s_chan_handle_t spk = nullptr;
   if (i2s_new_channel(&spk_cfg, &spk, nullptr) != ESP_OK || spk == nullptr) {
     i2s_channel_disable(mic);
-    i2s_channel_delete(mic);
+    i2s_del_channel(mic);
     error = "could not allocate speaker I2S channel";
     return false;
   }
@@ -63,9 +63,9 @@ bool I2sAudioDevice::begin(const vyron::audio::BoardAudioProfile& profile, std::
   spk_std.gpio_cfg.dout = static_cast<gpio_num_t>(profile.spk_dout_pin);
   spk_std.gpio_cfg.din = I2S_GPIO_UNUSED;
   if (i2s_channel_init_std_mode(spk, &spk_std) != ESP_OK || i2s_channel_enable(spk) != ESP_OK) {
-    i2s_channel_delete(spk);
+    i2s_del_channel(spk);
     i2s_channel_disable(mic);
-    i2s_channel_delete(mic);
+    i2s_del_channel(mic);
     error = "could not start speaker I2S channel";
     return false;
   }
@@ -100,8 +100,8 @@ void I2sAudioDevice::end() {
   auto spk = static_cast<i2s_chan_handle_t>(spk_handle_);
   i2s_channel_disable(mic);
   i2s_channel_disable(spk);
-  i2s_channel_delete(mic);
-  i2s_channel_delete(spk);
+  i2s_del_channel(mic);
+  i2s_del_channel(spk);
   mic_handle_ = nullptr;
   spk_handle_ = nullptr;
   started_ = false;

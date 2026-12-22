@@ -161,5 +161,5 @@ flowchart TD
 ## 8. Known architectural limits
 
 - Autonomous driving is refused by firmware and SafetyGate; automatic water discharge is disabled.
-- ESP-IDF voice/MCP application is not built (no ESP-IDF toolchain on this machine).
+- ESP-IDF voice/MCP application builds with ESP-IDF v5.5.1 for esp32s3 (app image 607,872 B); flashing, I2S audio and on-board behavior are not verified.
 - No physical hardware or live external service was exercised. All integration tests use the simulated device and mocked transports.
