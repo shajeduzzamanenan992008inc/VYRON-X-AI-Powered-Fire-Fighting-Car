@@ -1,9 +1,9 @@
 # VYRON-X — Final Release Readiness Report
 
 Date: 2026-12-22
-Integrated: commit `53cd7d2` on branch `phase18/completion-hardening`, merged into `main` by PR #21 at merge commit `e0150c2` (2026-12-22T03:16:22Z). Tested state before commit: `phase15/software-completion` HEAD `7c7836e` + working-tree changes.
+Integrated: commit `53cd7d2` on branch `phase18/completion-hardening`, merged into `main` by PR #21 at merge commit `e0150c2` (2026-12-22T03:16:22Z). Follow-up fixes merged by PR #23 at `57ba27f` (2026-12-22). Tested state before commit: `phase15/software-completion` HEAD `7c7836e` + working-tree changes.
 
-**Decision: NOT RELEASABLE as a production or hardware-ready product.** A software prototype package can be prepared privately; physical, live-service and validated-AI gates are open.
+**Decision: NOT RELEASABLE as a production or hardware-ready product.** Published on 2026-12-22 as a public **experimental prototype pre-release** (`v0.1.0-experimental`) with explicit limitations; physical, live-service and validated-AI gates remain open.
 
 ## 1. Version and metadata
 
@@ -80,4 +80,4 @@ The existing `LICENSE` was preserved byte-for-byte. Release documentation must s
 
 ## 6. Release recommendation
 
-Do not publish or tag a release. The software is merged to `main` (PR #21), CI/CodeQL pass, local scanners are clean and the ESP-IDF v5.5.1 build passes, but release stays blocked until: physical safety acceptance (HW-1..HW-8), live service tests (SVC-1..SVC-5), and AI validation (AI-1..AI-3) are complete. HTTPS deployment (ENV-3) is a prerequisite for any public rollout.
+A public **pre-release** (`v0.1.0-experimental`, marked as a prerelease) was published on 2026-12-22 at the user's request, after PR #23 merged to `main` at `57ba27f` with CI and CodeQL passing. Release notes: `RELEASE_NOTES_v0.1.0-experimental.md`. It is a source-only experimental software prototype and must not be presented as a production, certified or hardware-ready product. Production release stays blocked until: physical safety acceptance (HW-1..HW-8), live service tests (SVC-1..SVC-5), and AI validation (AI-1..AI-3) are complete. HTTPS deployment (ENV-3) is a prerequisite for any real rollout.

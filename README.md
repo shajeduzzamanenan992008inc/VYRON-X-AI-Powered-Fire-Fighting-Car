@@ -1064,10 +1064,10 @@ Read [`SAFETY.md`](VYRON_X_Fire_Fighting_Car/docs/SAFETY.md), [`HARDWARE_REQUIRE
 
 ### Latest repository CI snapshot
 
-- **Main run:** [#50712953807](https://github.com/shajeduzzamanenan992008inc/VYRON-X-AI-Powered-Fire-Fighting-Car/actions/runs/50712953807) — success, **8/8 jobs**.
-- Jobs included Python platform tests, firmware host logic tests, dashboard JavaScript syntax and six Arduino board compile targets.
-- Phase 11 local report: **245 platform tests passed** and **295 firmware host checks passed**.
-- Current-tree Gitleaks scan in the Phase 11 report: **0 findings**. The report separately records one historical synthetic test-fixture pattern; its value is not reproduced.
+- **Main run:** [#50977374368](https://github.com/shajeduzzamanenan992008inc/VYRON-X-AI-Powered-Fire-Fighting-Car/actions/runs/50977374368) on PR #23 merge `57ba27f` — success; CodeQL Advanced also passed on the same commit.
+- Jobs include Python platform tests, firmware host logic tests, dashboard JavaScript syntax and six Arduino board compile targets.
+- Local final checks: **383 platform tests**, **305 firmware host checks**, **312 ESP-IDF host checks**, **6/6 Arduino builds** and **ESP-IDF v5.5.1 esp32s3 app build** pass. Bandit and Semgrep report 0 findings; Gitleaks worktree scan is clean.
+- **Public pre-release:** [`v0.1.0-experimental`](https://github.com/shajeduzzamanenan992008inc/VYRON-X-AI-Powered-Fire-Fighting-Car/releases/tag/v0.1.0-experimental) is an experimental software prototype. It is **not** production-ready; physical hardware and live services are untested. See `FINAL_RELEASE_READINESS_REPORT.md`.
 
 ### What these results do not prove
 
@@ -1078,13 +1078,14 @@ Read [`SAFETY.md`](VYRON_X_Fire_Fighting_Car/docs/SAFETY.md), [`HARDWARE_REQUIRE
 
 ### Current project readiness assessment
 
-| Measure | Phase 11 reported value |
+| Measure | Final reported value |
 |---|---:|
-| Weighted software evidence score | **59 / 100** |
+| Software implementation and automated verification | **96 / 100** |
 | Physical hardware acceptance performed | **0%** |
-| Production readiness | **Not ready** |
+| Live external-service acceptance | **0%** |
+| Overall production readiness | **24 / 100 — Not ready** |
 
-The score is a conservative weighted evidence assessment, not a claim that 59% of all imaginable project work is complete. See [`PHASE_11_FEATURE_COMPLETION_MATRIX.md`](docs/PHASE_11_FEATURE_COMPLETION_MATRIX.md), [`PHASE_11_HARDWARE_ACCEPTANCE_PLAN.md`](docs/PHASE_11_HARDWARE_ACCEPTANCE_PLAN.md) and [`PHASE_11_SECURITY_AND_INTEGRATION_REPORT.md`](docs/PHASE_11_SECURITY_AND_INTEGRATION_REPORT.md).
+These are conservative weighted evidence scores, not a claim that the project is complete. See [`FINAL_PROJECT_COMPLETION_REPORT.md`](FINAL_PROJECT_COMPLETION_REPORT.md), [`FINAL_RELEASE_READINESS_REPORT.md`](FINAL_RELEASE_READINESS_REPORT.md), [`FINAL_BLOCKER_REGISTER.md`](FINAL_BLOCKER_REGISTER.md) and [`PHASE_11_FEATURE_COMPLETION_MATRIX.md`](docs/PHASE_11_FEATURE_COMPLETION_MATRIX.md).
 
 ## Roadmap and remaining work
 
