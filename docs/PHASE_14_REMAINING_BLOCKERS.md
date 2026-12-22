@@ -50,7 +50,7 @@ evidence needed to close it. None of these are hidden by a mock or a compile.
 
 - `gitleaks` 8.30.1 scanned 100 commits and found 1 generic-api-key finding in
   `platform/tests/test_hub.py` at commit `b87ae210`: the value
-  `token = "0123456789abcdef01234567"` in `test_real_token_is_used`. This is a
+  `token = "<synthetic 24-char test value>"` in `test_real_token_is_used`. This is a
   synthetic unit-test fixture, not a live credential; the current file no
   longer contains that line (only a shorter test value). No rotation is
   required. Do not add real tokens to tests.

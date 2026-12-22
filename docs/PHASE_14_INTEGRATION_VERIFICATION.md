@@ -154,7 +154,7 @@ logic, not real fire detection accuracy. Validated detection remains BLOCKED.
   `gitleaks detect --source . --no-banner --report-format json --report-path <temp>`.
   Result: 100 commits scanned, ~3.78 MB, 1 finding: rule `generic-api-key`,
   file `platform/tests/test_hub.py`, line 238 in commit `b87ae210`, value
-  `token = "0123456789abcdef01234567"` inside `test_real_token_is_used`.
+  `token = "<synthetic 24-char test value>"` inside `test_real_token_is_used`.
   This is a synthetic unit-test fixture, not a live credential; the current
   file no longer contains that line. No credential rotation is required.
   The temporary report file was deleted and was not committed.

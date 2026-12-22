@@ -155,56 +155,73 @@ class ArchiveStore:
         Imported records are left unsynced so cloud sync can upload them again.
         Invalid entries are rejected and reported; valid entries are restored.
         """
-        if isinstance(backup, (bytes, bytearray)):
-            try:
-                backup = json.loads(bytes(backup).decode("utf-8"))
-            except (UnicodeDecodeError, ValueError):
-                raise ValueError("backup is not valid UTF-8 JSON") from None
-        if not isinstance(backup, dict):
-            raise ValueError("backup must be a JSON object")
-        if backup.get("schema_version") != 1:
-            raise ValueError("unsupported backup schema_version")
-        records = backup.get("records")
-        if not isinstance(records, list):
-            raise ValueError("backup records must be a list")
-        if len(records) > 200000:
-            raise ValueError("backup has more than 200000 records")
+        records = parse_backup(backup)
         imported = skipped = 0
         errors = []
         with self.lock:
-            for index, item in enumerate(records):
-                if not isinstance(item, dict):
-                    errors.append("record %d is not an object" % index)
-                    continue
-                rid = item.get("record_id")
-                kind = str(item.get("record_type") or "").strip().lower()
-                stamp = item.get("recorded_at_ms")
-                payload = item.get("payload")
-                sequence = item.get("sequence")
-                if (not isinstance(rid, str) or not rid or len(rid) > 180
-                        or not re.fullmatch(r"[a-z][a-z0-9_.-]{0,63}", kind)
-                        or not isinstance(stamp, int) or isinstance(stamp, bool) or stamp < 0
-                        or not isinstance(payload, dict)
-                        or (sequence is not None and
-                            (not isinstance(sequence, int) or isinstance(sequence, bool)))):
-                    errors.append("record %d is invalid" % index)
-                    continue
-                try:
-                    raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
-                except (TypeError, ValueError):
-                    errors.append("record %d payload is not JSON-safe" % index)
-                    continue
-                cursor = self.db.execute(
-                    "INSERT OR IGNORE INTO archive_records"
-                    "(record_id,sequence,record_type,recorded_at_ms,payload_json) VALUES(?,?,?,?,?)",
-                    (rid, sequence, kind, stamp, raw))
-                if cursor.rowcount:
-                    imported += 1
-                else:
-                    skipped += 1
-            self.db.commit()
+            try:
+                for index, item in enumerate(records):
+                    if not isinstance(item, dict):
+                        errors.append("record %d is not an object" % index)
+                        continue
+                    rid = item.get("record_id")
+                    kind = str(item.get("record_type") or "").strip().lower()
+                    stamp = item.get("recorded_at_ms")
+                    payload = item.get("payload")
+                    sequence = item.get("sequence")
+                    if (not isinstance(rid, str) or not rid or len(rid) > 180
+                            or not re.fullmatch(r"[a-z][a-z0-9_.-]{0,63}", kind)
+                            or not isinstance(stamp, int) or isinstance(stamp, bool) or stamp < 0
+                            or not isinstance(payload, dict)
+                            or (sequence is not None and
+                                (not isinstance(sequence, int) or isinstance(sequence, bool)))):
+                        errors.append("record %d is invalid" % index)
+                        continue
+                    try:
+                        raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+                    except (TypeError, ValueError):
+                        errors.append("record %d payload is not JSON-safe" % index)
+                        continue
+                    cursor = self.db.execute(
+                        "INSERT OR IGNORE INTO archive_records"
+                        "(record_id,sequence,record_type,recorded_at_ms,payload_json) VALUES(?,?,?,?,?)",
+                        (rid, sequence, kind, stamp, raw))
+                    if cursor.rowcount:
+                        imported += 1
+                    else:
+                        skipped += 1
+                self.db.commit()
+            except BaseException:
+                # A restore is all-or-nothing: an unexpected failure must not
+                # leave a half-imported archive behind.
+                self.db.rollback()
+                raise
         return {"imported": imported, "skipped": skipped,
                 "invalid": len(errors), "errors": errors[:20]}
+
+def parse_backup(backup):
+    """Validate a backup container and return its record list.
+
+    Raises ValueError when the backup is not a valid schema_version 1 export.
+    Per-record validation happens in ArchiveStore.import_records.
+    """
+    if isinstance(backup, (bytes, bytearray)):
+        try:
+            backup = json.loads(bytes(backup).decode("utf-8"))
+        except (UnicodeDecodeError, ValueError):
+            raise ValueError("backup is not valid UTF-8 JSON") from None
+    if not isinstance(backup, dict):
+        raise ValueError("backup must be a JSON object")
+    version = backup.get("schema_version")
+    if isinstance(version, bool) or version != 1:
+        raise ValueError("unsupported backup schema_version")
+    records = backup.get("records")
+    if not isinstance(records, list):
+        raise ValueError("backup records must be a list")
+    if len(records) > 200000:
+        raise ValueError("backup has more than 200000 records")
+    return records
+
 
 class SupabaseArchiveClient:
     """PostgREST client. Only service-role/secret keys are accepted."""
@@ -298,18 +315,30 @@ class ArchiveWorker:
             except Exception as e:
                 with self.status_lock:self.last_error="archive sampler: "+type(e).__name__
 
+    def sync_once(self):
+        """Run one cloud sync pass. Returns True on success, False on failure.
+
+        Local records and delete tombstones stay queued when the cloud fails,
+        so the next pass retries them without data loss.
+        """
+        if self.cloud is None:
+            return False
+        rows=[]
+        try:
+            deletions=self.store.pending_deletions()
+            if deletions:self.cloud.delete_ids(deletions); self.store.mark_deletions_synced(deletions)
+            rows=self.store.unsynced()
+            if rows:self.cloud.upsert(rows); self.store.mark_synced([x["record_id"] for x in rows])
+            with self.status_lock:self.last_sync_ms=_now_ms(); self.last_error=""
+            return True
+        except Exception as e:
+            if rows:self.store.mark_sync_error([x["record_id"] for x in rows],type(e).__name__)
+            with self.status_lock:self.last_error="cloud sync: "+type(e).__name__
+            return False
+
     def _sync(self):
         while not self.stop_event.wait(self.sync_interval_s):
-            rows=[]; deletions=[]
-            try:
-                deletions=self.store.pending_deletions()
-                if deletions:self.cloud.delete_ids(deletions); self.store.mark_deletions_synced(deletions)
-                rows=self.store.unsynced()
-                if rows:self.cloud.upsert(rows); self.store.mark_synced([x["record_id"] for x in rows])
-                with self.status_lock:self.last_sync_ms=_now_ms(); self.last_error=""
-            except Exception as e:
-                if rows:self.store.mark_sync_error([x["record_id"] for x in rows],type(e).__name__)
-                with self.status_lock:self.last_error="cloud sync: "+type(e).__name__
+            self.sync_once()
 
     def delete(self, record_ids=None, before_ms=None):
         return len(self.store.delete(record_ids=record_ids,before_ms=before_ms))

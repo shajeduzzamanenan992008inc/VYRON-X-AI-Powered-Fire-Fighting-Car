@@ -18,7 +18,14 @@ void SafetyManager::begin(uint8_t estopPin, bool activeLow, uint16_t debounceMs)
 }
 
 void SafetyManager::update(uint32_t nowMs) {
-  if (estopPin_ == 0xFF) return;
+  if (estopPin_ == 0xFF) {
+    // E-stop pin not configured: fail closed — treat as potentially latched.
+    // Since we cannot verify the hardware state, assume the E-stop may be
+    // latched and block all non-stop commands.
+    estopLatched_ = true;
+    raiseFault(FAULT_ESTOP);
+    return;
+  }
 
   const bool raw = hal::gpio::readActiveLow(estopPin_);
   const bool pressed = activeLow_ ? raw : !raw;
@@ -37,7 +44,11 @@ void SafetyManager::update(uint32_t nowMs) {
 bool SafetyManager::estopLatchReset(uint32_t nowMs) {
   if (!estopLatched_) return false;
   // The physical switch must be released and debounced before a reset.
-  if (estopPin_ != 0xFF) update(nowMs);
+  // If E-stop pin was not configured (was set to failed-closed state),
+  // estopLatched_ will already be true from SafetyManager::update().
+  // Still, only proceed with reset if the pin IS configured.
+  if (estopPin_ == 0xFF) return false;
+  update(nowMs);
   if (estopStable_) return false;
   estopLatched_ = false;
   clearFault(FAULT_ESTOP);

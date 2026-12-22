@@ -357,6 +357,38 @@ void testSafety() {
   CHECK_EQ(safety.faults(), static_cast<uint32_t>(FAULT_GSM));
 }
 
+void testSafetyFailClosed() {
+  using namespace vyron;
+  g_fakeMillis = 0;
+  for (uint8_t& state : g_pinState) state = HIGH;
+
+  // Unconfigured E-stop pin (0xFF) must fail closed: latched, locked, reset denied.
+  SafetyManager unconfigured;
+  unconfigured.begin(VYRON_PIN_NONE, true, 30);
+  unconfigured.update(50);
+  CHECK(unconfigured.estopActive());
+  CHECK(unconfigured.actuatorsLocked());
+  CHECK((unconfigured.faults() & FAULT_ESTOP) != 0);
+  CHECK(unconfigured.hasCriticalFault());
+
+  // Reset must be denied while pin is unconfigured.
+  CHECK(!unconfigured.estopLatchReset(100));
+
+  // Even after attempting reset, still latched.
+  unconfigured.update(200);
+  CHECK(unconfigured.estopActive());
+  CHECK(unconfigured.actuatorsLocked());
+  CHECK((unconfigured.faults() & FAULT_ESTOP) != 0);
+
+  // Configured pin still works normally (regression guard).
+  SafetyManager configured;
+  configured.begin(14, true, 30);
+  g_fakeMillis = 50;
+  configured.update(50);
+  CHECK(!configured.estopActive());
+  CHECK(!configured.actuatorsLocked());
+}
+
 // Runs the SIM800L handshake and one SMS.
 void testGsm() {
   using namespace vyron;
@@ -1011,6 +1043,7 @@ int main() {
   testSuppression();
   testNavigator();
   testSafety();
+  testSafetyFailClosed();
   testGsm();
   testGsmIncoming();
   testCapabilityRegistry();
