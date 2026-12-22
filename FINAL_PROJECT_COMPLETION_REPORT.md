@@ -4,7 +4,7 @@ Date: 2026-12-22
 Repository: `D:\FTP\VYRON-X-AI-Powered-Fire-Fighting-Car`
 Started on: branch `phase15/software-completion`
 Starting HEAD: `7c7836e5337b74ecd149b264b14f5d8835ae572eb97ea36fc0ecafec321d63f2` (with user's uncommitted SafetyManager/test changes and 5 untracked Phase 18 reports)
-Integrated: committed as `53cd7d234d3c44e92ba0616b6284b90feda0a5a5e79c59783f34659989d999e4` on branch `phase18/completion-hardening`, pushed, and merged into `main` by PR #21 at merge commit `e0150c2841bc2945105803aaafa3d3e5a62a762b2bece77e792bcdaccba2e197` (2026-12-22T03:16:22Z). PR #21 checks pass; `VYRON-X CI` and `CodeQL Advanced` runs on `main` at `e0150c2` completed `success`.
+Integrated: committed as `53cd7d234d3c44e92ba0616b6284b90feda0a5a5e79c59783f34659989d999e4` on branch `phase18/completion-hardening`, pushed, and merged into `main` by PR #21 at merge commit `e0150c2841bc2945105803aaafa3d3e5a62a762b2bece77e792bcdaccba2e197` (2026-12-22T03:16:22Z). Follow-up ESP-IDF/compile/scanner/CI fixes merged by PR #23 at `57ba27f`; `VYRON-X CI` and `CodeQL Advanced` runs on `main` at `57ba27f` completed `success`. Public pre-release `v0.1.0-experimental` published 2026-12-22 (experimental prototype, not production-ready).
 
 ## 1. LICENSE
 
@@ -77,7 +77,7 @@ Preserved: all user files, Phase 18 reports, `LICENSE`, single root `assets/`, e
 - **Cloud/notifications**: Mock-tested only; no live credentials.
 - **Firmware**: 6/6 Arduino compile; ESP-IDF v5.5.1 app build exit 0 (607,872 B image); physical 0%.
 - **Docs**: 11 `FINAL_*` reports added; existing docs preserved; README not rewritten.
-- **Release**: Prepared checklist; merged to `main` via PR #21 (checks pass); no release, tag or binary artifact produced.
+- **Release**: Published as public experimental prototype pre-release `v0.1.0-experimental` on 2026-12-22 (source only, prerelease flag, explicit limitations in `RELEASE_NOTES_v0.1.0-experimental.md`); PR #23 merged at `57ba27f` with CI and CodeQL passing; no binary artifact produced. NOT production-ready.
 
 ## 6. Four independent completion scores
 
